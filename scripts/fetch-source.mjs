@@ -11,6 +11,7 @@
 //   node scripts/fetch-source.mjs src-hke-sr-2025 --pages 40-60
 //   node scripts/fetch-source.mjs src-towngas-esg-2024 --archive
 //   node scripts/fetch-source.mjs src-x --keep-log     (do not delete the log)
+//   node scripts/fetch-source.mjs --url 'https://...'   (unregistered page, e.g. a catalogue search)
 //
 // Needs the GitHub CLI (gh) logged in with access to the repository.
 
@@ -27,9 +28,13 @@ const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
 const opt = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : '');
 const pages = opt('--pages');
-const ids = args.filter((a, i) => a.startsWith('src-') && args[i - 1] !== '--pages');
+const srcIds = args.filter((a, i) => a.startsWith('src-') && args[i - 1] !== '--pages');
+// --url <address>: read a page that is not a registered source (for example a
+// data catalogue search) to find where a source lives. Not for values.
+const urls = args.filter((a, i) => args[i - 1] === '--url');
+const ids = [...srcIds, ...urls.map((_, i) => `url-${i + 1}`)];
 if (!ids.length) {
-  console.error('Usage: node scripts/fetch-source.mjs <src-id> [...] [--pages 10-25] [--archive] [--keep-log]');
+  console.error('Usage: node scripts/fetch-source.mjs <src-id> [...] [--url <address>] [--pages 10-25] [--archive] [--keep-log]');
   process.exit(2);
 }
 
@@ -38,7 +43,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const token = `t${Date.now().toString(36)}`;
 
 gh('api', '-X', 'POST', `repos/${REPO}/actions/workflows/fetch-sources.yml/dispatches`,
-  '-f', 'ref=main', '-f', `inputs[ids]=${ids.join(',')}`, '-f', `inputs[pages]=${pages}`,
+  '-f', 'ref=main', '-f', `inputs[ids]=${srcIds.join(',')}`, '-f', `inputs[urls]=${urls.join(' ')}`, '-f', `inputs[pages]=${pages}`,
   '-f', `inputs[use_archive]=${flag('--archive')}`, '-f', `inputs[token]=${token}`);
 console.error(`dispatched fetch-sources (${token}) for ${ids.join(', ')}`);
 

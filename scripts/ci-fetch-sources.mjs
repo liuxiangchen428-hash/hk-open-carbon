@@ -20,7 +20,9 @@ import { parseCsv } from './lib/validate.mjs';
 const UA = 'Mozilla/5.0 (compatible; hk-open-carbon source fetcher; +https://github.com/liuxiangchen428-hash/hk-open-carbon)';
 const MAX_BYTES = 200 * 1024 * 1024;
 
-const ids = (process.env.IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+const srcIds = (process.env.IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+const urls = (process.env.URLS ?? '').split(/\s+/).filter((u) => /^https:\/\//.test(u));
+const ids = [...srcIds, ...urls.map((_, i) => `url-${i + 1}`)];
 const pages = (process.env.PAGES ?? '').trim();
 const useArchive = process.env.USE_ARCHIVE === 'true';
 if (!ids.length) { console.error('No ids given'); process.exit(1); }
@@ -31,6 +33,7 @@ const stopToken = createHash('sha256').update(String(Date.now()) + Math.random()
 console.log(`::stop-commands::${stopToken}`);
 
 const registry = new Map(parseCsv(readFileSync('sources/registry.csv', 'utf8')).map((r) => [r.id, r]));
+urls.forEach((url, i) => registry.set(`url-${i + 1}`, { id: `url-${i + 1}`, url }));
 const work = mkdtempSync(join(tmpdir(), 'hkoc-'));
 
 function htmlToText(html, base) {
@@ -128,6 +131,9 @@ for (const id of ids) {
       const start = pages ? Number(pages.split('-')[0]) : 1;
       text = text.split('\f').map((p, i) => `\n---- page ${start + i} ----\n${p}`).join('');
       meta.kind = 'pdf';
+    } else if (/json/i.test(meta.content_type) || /^\s*[{[]/.test(buf.subarray(0, 200).toString('utf8'))) {
+      text = buf.toString('utf8');
+      meta.kind = 'json';
     } else {
       text = htmlToText(buf.toString('utf8'), meta.final_url);
       meta.kind = 'html';

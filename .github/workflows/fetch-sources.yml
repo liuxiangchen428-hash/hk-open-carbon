@@ -1,5 +1,5 @@
 name: fetch-sources
-run-name: "fetch-sources ${{ inputs.ids }} [${{ inputs.token }}]"
+run-name: "fetch-sources ${{ inputs.ids }}${{ inputs.urls && ' +urls' || '' }} [${{ inputs.token }}]"
 
 # Downloads source documents listed in sources/registry.csv and prints their
 # text into this run's log, so a working session without direct internet
@@ -11,7 +11,12 @@ on:
     inputs:
       ids:
         description: "Source ids, comma-separated (e.g. src-eeb-cap2050,src-clp-co2-intensity)"
-        required: true
+        required: false
+        default: ""
+      urls:
+        description: "Unregistered https addresses, space-separated (to find where a source lives; not for values)"
+        required: false
+        default: ""
       pages:
         description: "PDF page range, e.g. 10-25 (optional; default all pages)"
         required: false
@@ -46,6 +51,7 @@ jobs:
       - name: Fetch and print sources
         env:
           IDS: ${{ inputs.ids }}
+          URLS: ${{ inputs.urls }}
           PAGES: ${{ inputs.pages }}
           USE_ARCHIVE: ${{ inputs.use_archive }}
           # Internet Archive responses can carry very large headers.
