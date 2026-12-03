@@ -30,6 +30,7 @@ facilities:
   sources:
     - src-als-castle-peak-ps
     - src-als-black-point-ps
+    - src-landsd-igeocom
     - src-epd-waste-facilities-csdi
     - src-epd-recycling-stations-csdi
     - src-dsd-facilities-csdi
@@ -37,13 +38,28 @@ facilities:
     - src-epd-ev-chargers-csdi
     - src-emsd-eersb-csdi
   notes:
-    zh-Hant: 地圖只顯示設施位置及原文資料，不按設施推算排放。南丫發電廠不在政府地址查詢服務內，暫未加入。
-    en: The map shows where facilities are and what the sources say about them; it does not estimate their emissions. Lamma Power Station is not in the government Address Lookup Service and is not shown yet.
+    zh-Hant: 地圖只顯示設施位置及原文資料，不按設施推算排放。位置照錄原文坐標；已知原文有個別坐標與地址不符（見 verification），照錄並在此註明。
+    en: The map shows where facilities are and what the sources say about them; it does not estimate their emissions. Positions are the source coordinates as published; a few known cases where a source's coordinates do not match its own address are listed under verification.
   verification:
     - by: claude
       method: text-extract
       date: 2026-12-03
       note: Written by script from the CSDI GeoJSON and Address Lookup Service answers fetched via Actions. Counts checked against the files (power 2, waste 24, recycling stations 12, sewage STW/STP 71, water treatment works 18, EV charger locations 992, EERS buildings 269).
+    - by: claude
+      method: text-extract
+      date: 2026-12-03
+      note: >-
+        Lamma Power Station added from iGeoCom (copy supplied by the maintainer), record 530589, converted from HK1980 Grid
+        (conversion checked against two Address Lookup Service answers, within 1 m). Cross-check against iGeoCom: recycling
+        stations 12 of 12 found by name, median 37 m apart; water treatment works 12 of 18 found, median 90 m; power station
+        points within the stations' iGeoCom records. Each point was also tested against the district its own source names
+        (full census boundaries): EV chargers 982 of 992 agree, registered buildings 250 of 269 agree; nearly all differences
+        are at district boundaries or use place names (Kai Tak, Tung Chung) rather than districts. Source errors found, copied as
+        published: EV charger "Lakeside Garden" (1 Chui Tong Road, Sai Kung) has the same coordinates as "Cheung Kong Centre II"
+        (Central; iGeoCom agrees with Cheung Kong Centre II), so it shows in Central; EERS record "OCBC Office on L1, L10, Eastern
+        Central Plaza" (Shau Kei Wan) has coordinates in Central, while the record for L11 of the same building is in Shau Kei Wan;
+        GREEN@TUEN MUN is at 9 Tuen Yee Street in the EPD layer (last updated 2023) but 5 Lung Chak Road in iGeoCom (revised
+        June 2026), 386 m apart; EERS record Mei Pak Court gives district Kwai Tsing, but its address and point are in Sha Tin.
 
 tables:
   - file: hke-district-consumption.csv

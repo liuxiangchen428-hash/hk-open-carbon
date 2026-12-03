@@ -106,8 +106,9 @@
     const kind = L(i.kind_zh || '', i.kind_en || '') || L(l.zh, l.en);
     const addr = L(i.addr_zh || i.addr_en, i.addr_en || i.addr_zh);
     const note = L(i.note_zh || '', i.note_en || '');
+    const src = k === 'power' ? (i.src === 'src-landsd-igeocom' ? ['地政總署 iGeoCom', 'Lands Department iGeoCom'] : ['政府地址查詢服務', 'Address Lookup Service']) : FSRC[k];
     const eeb = k === 'eeb' ? `<p>${esc(L(`登記編號 ${i.reg}`, `Registration ${i.reg}`))}<br>${esc(i.from)} – ${esc(i.to)} · <b class="pt-st${eebValid(i) ? '' : ' old'}">${esc(eebValid(i) ? L('有效', 'valid') : L('已到期', 'expired'))}</b></p>` : '';
-    return `<b>${esc(facName(i))}</b>${other ? `<small>${esc(other)}</small>` : ''}<p class="pt-k" style="--pc:${FCOL[k]}"><i></i>${esc(kind)}</p>${addr ? `<p>${esc(addr)}</p>` : ''}${note ? `<p>${esc(note)}</p>` : ''}${eeb}<p class="pt-src">${esc(L(`來源：${FSRC[k][0]}`, `Source: ${FSRC[k][1]}`))}</p>`;
+    return `<b>${esc(facName(i))}</b>${other ? `<small>${esc(other)}</small>` : ''}<p class="pt-k" style="--pc:${FCOL[k]}"><i></i>${esc(kind)}</p>${addr ? `<p>${esc(addr)}</p>` : ''}${note ? `<p>${esc(note)}</p>` : ''}${eeb}<p class="pt-src">${esc(L(`來源：${src[0]}`, `Source: ${src[1]}`))}</p>`;
   }
 
   // t in 0..1 -> colour on the layer's ramp (two ends defined in CSS), mixed in OKLab.
@@ -561,7 +562,7 @@
     const draft = M.status !== 'reviewed';
     $('#map-notes').innerHTML = `<p>${draft ? `<span class="status draft">${esc(L('草稿', 'Draft'))}</span> ${esc(L('地圖數據已由 AI 助手從原文讀取，待維護者核對。', 'Map data read from the sources by the AI assistant, awaiting the maintainer’s check.'))} ` : ''}${esc(L('地界：政府統計處 2021 年人口普查區議會分區界線（為顯示簡化）。', 'Boundaries: Census and Statistics Department, 2021 Census District Council districts (simplified for display).'))}
       <a href="sources.html#registry">${esc(L('全部來源', 'All sources'))} →</a></p>
-      <p>${M.facilities?.status !== 'reviewed' ? `<span class="status draft">${esc(L('草稿', 'Draft'))}</span> ` : ''}${esc(L(`設施：環保署、渠務署、水務署、機電署經空間數據共享平台（CSDI）公開的數據，及政府地址查詢服務（${M.facilities?.read_on ?? ''} 讀取）。只顯示位置及原文資料，不推算設施排放。`, `Facilities: open data from EPD, DSD, WSD and EMSD on the Common Spatial Data Infrastructure (CSDI), and the government Address Lookup Service (read ${M.facilities?.read_on ?? ''}). Positions and published details only; no facility emissions are estimated.`))} ${esc(L(M.facilities?.notes?.['zh-Hant']?.split('。').find((x) => x.includes('南丫')) ? '南丫發電廠暫未加入。' : '', M.facilities?.notes?.en?.includes('Lamma') ? 'Lamma Power Station is not shown yet.' : ''))}</p>
+      <p>${M.facilities?.status !== 'reviewed' ? `<span class="status draft">${esc(L('草稿', 'Draft'))}</span> ` : ''}${esc(L(`設施：環保署、渠務署、水務署、機電署經空間數據共享平台（CSDI）公開的數據，、地政總署 iGeoCom 及政府地址查詢服務（${M.facilities?.read_on ?? ''} 讀取）。只顯示位置及原文資料，不推算設施排放。`, `Facilities: open data from EPD, DSD, WSD and EMSD on the Common Spatial Data Infrastructure (CSDI), the Lands Department iGeoCom and the government Address Lookup Service (read ${M.facilities?.read_on ?? ''}). Positions and published details only; no facility emissions are estimated.`))} ${esc(L('個別原文坐標與地址不符，照錄。', 'A few source coordinates do not match their addresses; copied as published.'))}</p>
       <p class="map-dl">${esc(L('下載數據：', 'Download data:'))} <a href="api/v1/hke-district-consumption.csv" download>${esc(L('港燈分區用電 CSV', 'HK Electric by district (CSV)'))}</a> · <a href="api/v1/clp-renewables-by-region.csv" download>${esc(L('中電自家太陽能 CSV', 'CLP customer solar (CSV)'))}</a> · <a href="api/v1/facilities.csv" download>${esc(L('設施 CSV', 'Facilities (CSV)'))}</a></p>`;
   }
 

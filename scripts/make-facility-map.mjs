@@ -4,6 +4,8 @@
 //   node scripts/fetch-source.mjs src-epd-ev-chargers-csdi src-epd-waste-facilities-csdi \
 //     src-epd-recycling-stations-csdi src-dsd-facilities-csdi src-wsd-water-treatment-works-csdi \
 //     src-emsd-eersb-csdi src-als-castle-peak-ps src-als-black-point-ps
+//   (iGeoCom, src-landsd-igeocom, cannot be fetched by Actions: save the CSV as
+//    .cache/sources/src-landsd-igeocom.csv)
 //   node scripts/make-facility-map.mjs
 //
 // Reads the fetched files in .cache/sources/ and writes data/map/facilities.json:
@@ -13,6 +15,7 @@
 
 import { readFileSync, writeFileSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
+import { hk1980ToWgs84 } from './lib/hk1980.mjs';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -73,8 +76,21 @@ const dates = {};
       src: st.id,
     };
   });
-  layers.push({ key: 'power', zh: '發電廠', en: 'Power stations', sources: stations.map((s) => s.id), items,
-    note: { zh: '位置來自政府地址查詢服務，取發電廠內一座建築的坐標。南丫發電廠不在地址查詢服務內，暫未加入。', en: 'Positions from the government Address Lookup Service (one building inside each station). Lamma Power Station is not in that service and is not shown yet.' } });
+  // Lamma Power Station is not in the Address Lookup Service; use an iGeoCom record whose
+  // address is inside the station (HK1980 Grid easting/northing, converted for the map).
+  const ig = readFileSync(join(cache, 'src-landsd-igeocom.csv'), 'utf8').replace(/^\uFEFF/, '');
+  const head = ig.slice(0, ig.indexOf('\n')).trim().split(',');
+  const line = ig.split('\n').find((l) => l.startsWith('530589,'));
+  if (!line) throw new Error('iGeoCom record 530589 not found');
+  const cells = line.match(/("([^"]|"")*"|[^,]*)(,|$)/g).map((c) => c.replace(/,$/, '').replace(/^"|"$/g, '').replace(/""/g, '"'));
+  const r = Object.fromEntries(head.map((h, i) => [h, cells[i]]));
+  items.push({
+    ...place(...hk1980ToWgs84(+r.EASTING, +r.NORTHING)), zh: '南丫發電廠', en: 'Lamma Power Station',
+    addr_zh: r.C_ADDRESS.replace(/\s+/g, ''), addr_en: r.E_ADDRESS,
+    note_zh: `位置：${r.CHINESENAME}`, note_en: `Position: ${r.ENGLISHNAME}`, src: 'src-landsd-igeocom',
+  });
+  layers.push({ key: 'power', zh: '發電廠', en: 'Power stations', sources: [...stations.map((s) => s.id), 'src-landsd-igeocom'], items,
+    note: { zh: '位置取發電廠內一座建築的坐標：青山、龍鼓灘來自政府地址查詢服務，南丫來自地政總署 iGeoCom。', en: 'Each position is one building inside the station: Castle Peak and Black Point from the government Address Lookup Service, Lamma from the Lands Department iGeoCom.' } });
 }
 
 // 2. Waste management facilities (EPD).
