@@ -25,6 +25,8 @@
   let M, F, G, byCode, full, FAC = null, ptsKey = '';
   let map, base, photo, labels, distLayer, homeBounds, ptGroup, ptRenderer;
   const distByCode = new Map(), labelByCode = new Map();
+  // Small "camera follows the mouse" offset applied on top of Leaflet's own position (CSS translate).
+  const cam = { x: 0, y: 0 };
   // Facility layers: colour and the short source name shown in tooltips.
   const FCOL = { power: 'var(--c-elec)', waste: 'var(--c-waste)', recycle: 'var(--c-move)', sewage: 'var(--c-fuel)', water: 'var(--c-bldg)', ev: 'var(--c-gas)', eeb: 'var(--c-water)' };
   const FSRC = { power: ['政府地址查詢服務', 'Address Lookup Service'], waste: ['環保署（CSDI）', 'EPD (CSDI)'], recycle: ['環保署（CSDI）', 'EPD (CSDI)'], sewage: ['渠務署（CSDI）', 'DSD (CSDI)'], water: ['水務署（CSDI）', 'WSD (CSDI)'], ev: ['環保署（CSDI）', 'EPD (CSDI)'], eeb: ['機電署（CSDI）', 'EMSD (CSDI)'] };
@@ -143,7 +145,7 @@
     const slack = touch ? 9 : 3;
     ptGroup.eachLayer((m) => {
       const q = map.latLngToContainerPoint(m.getLatLng());
-      const d = Math.hypot(q.x - cp.x, q.y - cp.y);
+      const d = Math.hypot(q.x + cam.x - cp.x, q.y + cam.y - cp.y);
       if (d <= m.getRadius() + slack && d <= bd) { bd = d; best = m; }
     });
     return best;
@@ -659,6 +661,29 @@
     box.addEventListener('mousedown', () => { st.wheel = true; });
     stage.addEventListener('mouseleave', () => { st.wheel = false; });
     if (touch) box.addEventListener('touchmove', (e) => { if (e.touches.length === 1 && !map.dragging.enabled()) flash(L('用兩隻手指移動及放大地圖', 'Use two fingers to move and zoom the map')); }, { passive: true });
+    // Camera follows the mouse: move right and the view drifts right (the map slides left), up to about 5% of the frame.
+    // Desktop only; off while dragging and for "reduce motion". Eased each frame towards the target.
+    if (!touch && !reduce) {
+      const pane = box.querySelector('.leaflet-map-pane');
+      const tgt = { x: 0, y: 0 };
+      let raf = 0, dragging = false;
+      const step = () => {
+        cam.x += (tgt.x - cam.x) * 0.09; cam.y += (tgt.y - cam.y) * 0.09;
+        if (Math.abs(tgt.x - cam.x) < 0.05 && Math.abs(tgt.y - cam.y) < 0.05) { cam.x = tgt.x; cam.y = tgt.y; raf = 0; } else raf = requestAnimationFrame(step);
+        pane.style.translate = cam.x || cam.y ? `${cam.x.toFixed(2)}px ${cam.y.toFixed(2)}px` : '';
+      };
+      const go = () => { if (!raf) raf = requestAnimationFrame(step); };
+      box.addEventListener('mousemove', (e) => {
+        if (dragging) return;
+        const r = box.getBoundingClientRect(), max = Math.min(48, r.width * 0.05);
+        const nx = ((e.clientX - r.left) / r.width) * 2 - 1, ny = ((e.clientY - r.top) / r.height) * 2 - 1;
+        tgt.x = -Math.max(-1, Math.min(1, nx)) * max; tgt.y = -Math.max(-1, Math.min(1, ny)) * max * 0.7;
+        go();
+      });
+      box.addEventListener('mouseleave', () => { tgt.x = 0; tgt.y = 0; go(); });
+      map.on('dragstart', () => { dragging = true; });
+      map.on('dragend', () => { dragging = false; });
+    }
     $('#map-base').addEventListener('click', (e) => {
       const b = e.target.closest('[data-base]'); if (!b || b.dataset.base === st.base) return;
       st.base = b.dataset.base;
