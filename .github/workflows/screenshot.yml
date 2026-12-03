@@ -1,0 +1,43 @@
+name: screenshot
+run-name: "screenshot [${{ inputs.token }}]"
+
+# Builds the website, opens the given pages in a browser on GitHub's machines
+# (which can reach outside services such as the Lands Department map tiles) and
+# prints each screenshot into this run's log as base64, so a working session
+# without that network access can look at them (scripts/fetch-screenshot.mjs
+# reads the log, then deletes it). Nothing is committed and no file is stored.
+
+on:
+  workflow_dispatch:
+    inputs:
+      shots:
+        description: "Space-separated page paths with optional #hash and @WIDTHxHEIGHT, e.g. map.html#d=L@1366x900"
+        required: true
+      token:
+        description: "Run label used by scripts/fetch-screenshot.mjs to find this run"
+        required: false
+        default: "manual"
+
+permissions:
+  contents: read
+
+jobs:
+  shoot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run site
+      - name: Install browser
+        run: |
+          npm install --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium > /dev/null
+      - name: Take screenshots
+        env:
+          SHOTS: ${{ inputs.shots }}
+        run: node scripts/ci-screenshot.mjs
