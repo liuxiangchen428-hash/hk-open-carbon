@@ -6,6 +6,7 @@
 //
 // Input: 2021 Census District Council district boundaries (land only, WGS84) from CSDI.
 // Output: data/map/hk-districts.json — simplified SVG paths in a 1000-wide box,
+// data/map/hk-districts-geo.json — finer boundaries in longitude/latitude for the street map,
 // plus the census population and household counts copied as published.
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -91,6 +92,23 @@ const out = {
   proj: { kx: KX, x0: minX, y0: maxY, s: S },
   districts,
 };
+// A finer copy in longitude/latitude for the zoomable street map: about 10 m tolerance,
+// coordinates to 5 decimals (about 1 m).
+const TOL = Number(process.env.GEO_TOL ?? 0.0001);
+const r5 = (n) => Math.round(n * 1e5) / 1e5;
+const geoOut = {
+  source: 'src-censtatd-dc-2021',
+  note: `Boundaries simplified for the street map (Douglas-Peucker, ${TOL} degree); longitude, latitude (WGS84).`,
+  districts: geo.features.map((f) => ({
+    code: f.properties.dc_class,
+    rings: rings(f.geometry)
+      .map((r) => simplifyRing(r.map(([x, y]) => [x * KX, y]), TOL).map(([x, y]) => [r5(x / KX), r5(y)]))
+      .filter((r) => r.length >= 4 && area(r) >= TOL * TOL * 4),
+  })).sort((a, b) => a.code.localeCompare(b.code)),
+};
+
 mkdirSync(join(root, 'data', 'map'), { recursive: true });
+writeFileSync(join(root, 'data', 'map', 'hk-districts-geo.json'), JSON.stringify(geoOut));
+console.log(`wrote data/map/hk-districts-geo.json: ${(JSON.stringify(geoOut).length / 1024).toFixed(0)} KB`);
 writeFileSync(join(root, 'data', 'map', 'hk-districts.json'), JSON.stringify(out));
 console.log(`wrote data/map/hk-districts.json: ${districts.length} districts, ${W}x${H}, ${(JSON.stringify(out).length / 1024).toFixed(0)} KB`);

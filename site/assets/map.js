@@ -1,9 +1,11 @@
-/* HK Open Carbon Platform — district carbon map (map.html). No dependencies.
+/* HK Open Carbon Platform — district carbon map (map.html).
+   Street base map: Lands Department Map API tiles, drawn with Leaflet (served from this site).
    Layers: supply area and emission factor; HK Electric consumption by district; CLP customer solar by region.
    Facility points (power stations, waste, recycling, sewage, water, EV chargers, registered buildings) can be shown on any layer.
    Every number shown is copied from data/map/*.csv or the factor library; nothing is estimated here. */
 (() => {
   'use strict';
+  const LL = window.L; // Leaflet (the name L is used below for the language helper)
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const html = document.documentElement;
@@ -12,21 +14,26 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const num = (n, d = 0) => Number(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const touch = matchMedia('(pointer: coarse)').matches;
   const v = document.body.dataset.v || '';
 
-  const svg = $('#map-svg');
-  if (!svg) return;
+  const box = $('#map-leaf');
+  if (!box || !LL) return;
   const KOWLOON = ['E', 'F', 'G', 'H', 'J'];
   const NT = ['K', 'L', 'M', 'N', 'P', 'Q', 'R', 'S'];
-  const st = { layer: 'supply', sel: null, hover: null, hkePeriod: null, solarMonth: null, factorYear: null, fac: new Set(['power']), pin: false };
-  let M, F, byCode, full, view, FAC = null, ptsKey = '';
+  const st = { layer: 'supply', sel: null, hover: null, hkePeriod: null, solarMonth: null, factorYear: null, fac: new Set(['power']), pin: false, base: 'map', wheel: false };
+  let M, F, G, byCode, full, FAC = null, ptsKey = '';
+  let map, base, photo, labels, distLayer, homeBounds, ptGroup, ptRenderer;
+  const distByCode = new Map(), labelByCode = new Map();
   // Facility layers: colour and the short source name shown in tooltips.
   const FCOL = { power: 'var(--c-elec)', waste: 'var(--c-waste)', recycle: 'var(--c-move)', sewage: 'var(--c-fuel)', water: 'var(--c-bldg)', ev: 'var(--c-gas)', eeb: 'var(--c-water)' };
   const FSRC = { power: ['政府地址查詢服務', 'Address Lookup Service'], waste: ['環保署（CSDI）', 'EPD (CSDI)'], recycle: ['環保署（CSDI）', 'EPD (CSDI)'], sewage: ['渠務署（CSDI）', 'DSD (CSDI)'], water: ['水務署（CSDI）', 'WSD (CSDI)'], ev: ['環保署（CSDI）', 'EPD (CSDI)'], eeb: ['機電署（CSDI）', 'EMSD (CSDI)'] };
   const FR = { power: 6.5, ev: 2.6 };
+  // Lands Department Map API (XYZ tiles, WGS84). Terms: logo and "Map from Lands Department" on the map face.
+  const TILES = 'https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz';
 
-  Promise.all([fetch(`assets/map.json?v=${v}`).then((r) => r.json()), fetch(`assets/data.json?v=${v}`).then((r) => r.json())]).then(([m, d]) => {
-    M = m;
+  Promise.all([`map.json`, `data.json`, `districts-geo.json`].map((f) => fetch(`assets/${f}?v=${v}`).then((r) => r.json()))).then(([m, d, g]) => {
+    M = m; G = g;
     byCode = new Map(M.districts.map((x) => [x.code, x]));
     // Yearly supplier factors from the library (reviewed only; excludes the superseded guideline value).
     F = {};
@@ -39,19 +46,20 @@
     st.hkePeriod = periods.at(-1);
     st.solarMonth = [...new Set(M.clpRe.map((r) => r.month))].sort().at(-1);
     full = [...M.viewBox];
-    view = [...full];
-    // Link state: #layer=hke&d=B&p=2025-H2&m=2026-09
+    // Link state: #layer=hke&d=B&p=2025-H2&m=2026-09&fac=power,ev&base=photo
     const hp = new URLSearchParams(location.hash.slice(1));
     if (['supply', 'hke', 'solar'].includes(hp.get('layer'))) st.layer = hp.get('layer');
     if (periods.includes(hp.get('p'))) st.hkePeriod = hp.get('p');
     if (M.clpRe.some((r) => r.month === hp.get('m'))) st.solarMonth = hp.get('m');
     if (hp.has('fac')) st.fac = new Set(hp.get('fac').split(',').filter((k) => FCOL[k]));
-    draw();
+    if (hp.get('base') === 'photo') st.base = 'photo';
+    build();
     bind();
     render();
-    if (byCode.has(hp.get('d'))) select(hp.get('d'));
-    new MutationObserver(render).observe(html, { attributes: true, attributeFilter: ['data-lang'] });
-    new ResizeObserver(() => render()).observe(svg);
+    if (byCode.has(hp.get('d'))) select(hp.get('d'), true);
+    new MutationObserver((ms) => { if (ms.some((x) => x.attributeName === 'data-lang')) { labels.setUrl(labelUrl()); } ptsKey = ''; render(); }).observe(html, { attributes: true, attributeFilter: ['data-lang', 'data-theme'] });
+    matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { ptsKey = ''; render(); });
+    new ResizeObserver(() => map.invalidateSize()).observe(box);
     // Facility points load after the map is on screen.
     fetch(`assets/facilities.json?v=${v}`).then((r) => r.json()).then((f) => { FAC = f; render(); }).catch(() => {});
   });
@@ -69,26 +77,65 @@
   const name = (d) => L(d.zh, `${d.en}`);
 
   /* ---------- drawing ---------- */
-  function draw() {
-    svg.setAttribute('viewBox', view.join(' '));
-    svg.innerHTML = `<g id="map-g">${M.districts.map((d) => `<path class="dist" data-code="${d.code}" d="${d.d}" tabindex="0" role="button" aria-label="${esc(d.zh)} ${esc(d.en)}"></path>`).join('')}</g>
-      <g id="map-labels" aria-hidden="true">${M.districts.map((d) => `<text class="dl" data-code="${d.code}" x="${d.label[0]}" y="${d.label[1]}"></text>`).join('')}</g>
-      <g id="map-pts"></g>`;
-    ptsKey = '';
+  const labelUrl = () => `${TILES}/label/hk/${lang() === 'en' ? 'en' : 'tc'}/WGS84/{z}/{x}/{y}.png`;
+  // Map point of a label in hk-districts.json units back to longitude/latitude.
+  const unproj = ([x, y]) => [M.proj.y0 - y / M.proj.s, (x / M.proj.s + M.proj.x0) / M.proj.kx];
+  function build() {
+    map = LL.map(box, {
+      zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 90, minZoom: 10, maxZoom: 19,
+      attributionControl: false, zoomControl: false, scrollWheelZoom: true, tap: false,
+      // On phones one finger scrolls the page; two fingers zoom and move the map.
+      dragging: !touch, fadeAnimation: !reduce, zoomAnimation: !reduce, markerZoomAnimation: !reduce,
+    });
+    LL.control.zoom({ position: 'topright', zoomInTitle: L('放大', 'Zoom in'), zoomOutTitle: L('縮小', 'Zoom out') }).addTo(map);
+    for (const [name, z] of [['labels', 450], ['dlabels', 460], ['pts', 470]]) { const pane = map.createPane(name); pane.style.zIndex = z; if (name !== 'pts') pane.style.pointerEvents = 'none'; }
+    base = LL.tileLayer(`${TILES}/basemap/WGS84/{z}/{x}/{y}.png`, { minZoom: 10, maxZoom: 19, maxNativeZoom: 20, className: 'tl-base' });
+    photo = LL.tileLayer(`${TILES}/imagery/WGS84/{z}/{x}/{y}.png`, { minZoom: 10, maxZoom: 19, maxNativeZoom: 19, className: 'tl-photo' });
+    labels = LL.tileLayer(labelUrl(), { minZoom: 10, maxZoom: 19, maxNativeZoom: 20, pane: 'labels', className: 'tl-label' });
+    (st.base === 'photo' ? photo : base).addTo(map);
+    labels.addTo(map);
+    distLayer = LL.geoJSON({ type: 'FeatureCollection', features: G.districts.map((d) => ({ type: 'Feature', properties: { code: d.code }, geometry: { type: 'MultiPolygon', coordinates: d.rings.map((r) => [r]) } })) }, {
+      style: () => ({ className: 'dist', weight: 1, fillOpacity: 0.6 }),
+      onEachFeature: (f, layer) => distByCode.set(f.properties.code, layer),
+    }).addTo(map);
+    homeBounds = distLayer.getBounds();
+    map.setMaxBounds(homeBounds.pad(0.35));
+    map.fitBounds(homeBounds, { padding: [8, 8], animate: false });
+    map.options.minZoom = Math.max(10, Math.floor(map.getZoom() * 4) / 4 - 0.5);
+    for (const d of M.districts) {
+      labelByCode.set(d.code, LL.marker(unproj(d.label), { pane: 'dlabels', interactive: false, keyboard: false, icon: LL.divIcon({ className: 'dlab', html: '<span></span>', iconSize: null }) }).addTo(map));
+    }
+    ptRenderer = LL.canvas({ pane: 'pts', padding: 0.3, tolerance: touch ? 8 : 3 });
+    ptGroup = LL.layerGroup().addTo(map);
+    map.on('zoomend', () => { paint(); sizePts(); if (touch) map.dragging[map.getZoom() > map.options.minZoom + 0.6 ? 'enable' : 'disable'](); });
   }
 
   /* ---------- facility points ---------- */
   const facLayer = (k) => FAC?.find((l) => l.key === k);
   const facName = (i) => (lang() === 'en' ? i.en || i.zh : i.zh || i.en);
   const eebValid = (i) => i.to >= (M.facilities?.read_on || '');
+  // Resolve a CSS colour (variables, color-mix) to rgb() for the canvas the dots are drawn on.
+  const cssColor = (css) => { const el = document.createElement('i'); el.style.color = css; document.body.append(el); const c = getComputedStyle(el).color; el.remove(); return c; };
+  const ptRadius = (k) => { const z = map.getZoom(); return (FR[k] ?? 3.4) * (z < 11.5 ? 1 : z < 13.5 ? 1.25 : z < 15.5 ? 1.6 : 2); };
   function drawPts() {
-    const key = FAC ? [...st.fac].sort().join(',') : '';
+    const key = FAC ? `${[...st.fac].sort().join(',')}|${html.dataset.theme || ''}|${matchMedia('(prefers-color-scheme: dark)').matches}` : '';
     if (key === ptsKey) return;
     ptsKey = key;
+    ptGroup.clearLayers();
+    const bg = cssColor('var(--bg)');
     // Power stations last so they sit on top.
     const order = (FAC || []).filter((l) => st.fac.has(l.key)).sort((a, b) => (a.key === 'power') - (b.key === 'power'));
-    $('#map-pts').innerHTML = order.map((l) => `<g class="pts" data-l="${l.key}" style="--pc:${FCOL[l.key]}">${l.items.map((i, n) => `<circle class="pt${l.key === 'eeb' && !eebValid(i) ? ' old' : ''}" data-l="${l.key}" data-i="${n}" cx="${i.x}" cy="${i.y}"></circle>`).join('')}</g>`).join('');
+    for (const l of order) {
+      const col = cssColor(FCOL[l.key]);
+      l.items.forEach((i, n) => {
+        const old = l.key === 'eeb' && !eebValid(i);
+        const m = LL.circleMarker([i.lat, i.lon], { renderer: ptRenderer, radius: ptRadius(l.key), color: old ? col : bg, weight: l.key === 'power' ? 2 : old ? 1.5 : 1, fillColor: old ? bg : col, fillOpacity: 1, bubblingMouseEvents: false });
+        m.fk = l.key; m.fi = n;
+        ptGroup.addLayer(m);
+      });
+    }
   }
+  function sizePts() { ptGroup?.eachLayer((m) => m.setRadius(ptRadius(m.fk))); }
   // Which district a map point falls in, using the simplified boundaries drawn on the map.
   let hit;
   function districtOf(x, y) {
@@ -148,6 +195,7 @@
     if (st.layer === 'hke') p.set('p', st.hkePeriod);
     if (st.layer === 'solar') p.set('m', st.solarMonth);
     if ([...st.fac].join(',') !== 'power') p.set('fac', [...st.fac].join(','));
+    if (st.base === 'photo') p.set('base', 'photo');
     history.replaceState(null, '', `#${String(p).replace(/%2C/g, ',')}`);
   };
   function render() {
@@ -168,40 +216,41 @@
         sel.innerHTML = ms.map((m) => `<option value="${m}"${m === st.solarMonth ? ' selected' : ''}>${esc(monthName(m))}</option>`).join('');
       }
     }
-    for (const p of $$('.dist', svg)) {
-      p.style.fill = fillFor(p.dataset.code);
-      p.classList.toggle('sel', p.dataset.code === st.sel);
-      p.classList.toggle('dim', !!st.sel && p.dataset.code !== st.sel);
-    }
-    for (const tx of $$('.dl', svg)) {
-      const d = byCode.get(tx.dataset.code);
-      tx.textContent = lang() === 'en' ? '' : labelFor(d);
-      tx.classList.toggle('hide', !!st.sel && tx.dataset.code !== st.sel);
-    }
+    paint();
     drawPts();
     renderChips();
-    sizes();
+    renderDistricts();
+    $$('#map-base button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.base === st.base)));
     renderLegend();
     renderPanel();
     renderNotes();
   }
 
-  // Keep strokes and labels the same size on screen at any zoom: convert screen pixels to map units.
-  function sizes() {
-    const upp = view[2] / (svg.getBoundingClientRect().width || full[2]);
-    for (const tx of $$('.dl', svg)) {
-      tx.style.fontSize = `${(st.sel === tx.dataset.code ? 15 : 11) * upp}px`;
-      tx.style.strokeWidth = `${3 * upp}px`;
+  // District colours; the fill fades as you zoom in so streets and buildings show through.
+  function paint() {
+    if (!map) return;
+    const z = map.getZoom();
+    const op = st.base === 'photo' ? (z < 12 ? 0.5 : z < 14 ? 0.3 : 0.16) : (z < 11.75 ? 0.66 : z < 13 ? 0.46 : z < 14.5 ? 0.3 : 0.16);
+    for (const [code, layer] of distByCode) {
+      const el = layer.getElement(); if (!el) continue;
+      const on = st.sel === code, dim = !!st.sel && !on;
+      el.style.fill = fillFor(code);
+      el.style.fillOpacity = String(dim ? op * 0.35 : op);
+      el.classList.toggle('sel', on);
+      el.classList.toggle('hover', st.hover === code);
+      if (on || st.hover === code) layer.bringToFront();
     }
-    for (const p of $$('.dist', svg)) p.style.strokeWidth = `${(p.classList.contains('sel') ? 2.5 : 0.8) * upp}px`;
-    // Dots keep their size on screen; they grow a little when zoomed into a district.
-    const grow = st.sel ? 1.35 : 1;
-    for (const g of $$('.pts', svg)) {
-      const r = (FR[g.dataset.l] ?? 3.4) * grow * upp;
-      g.style.setProperty('--r', `${r}px`);
-      g.style.setProperty('--sw', `${(g.dataset.l === 'power' ? 2 : 1) * upp}px`);
-      for (const c of g.children) c.setAttribute('r', r);
+    // District names only while zoomed out; the base map's own labels take over closer in.
+    const showNames = z < 12.75 && lang() !== 'en';
+    for (const [code, mk] of labelByCode) {
+      const el = mk.getElement(); if (!el) continue;
+      el.firstChild.textContent = showNames && (!st.sel || st.sel === code) ? labelFor(byCode.get(code)) : '';
+      el.classList.toggle('on', st.sel === code);
     }
+  }
+  function renderDistricts() {
+    const s = $('#map-district');
+    s.innerHTML = `<option value="">${esc(L('全港', 'All of Hong Kong'))}</option>${M.districts.map((d) => `<option value="${d.code}"${d.code === st.sel ? ' selected' : ''}>${esc(L(d.zh, d.en))}</option>`).join('')}`;
   }
 
   function renderLegend() {
@@ -236,43 +285,21 @@
   }
 
   /* ---------- zoom ---------- */
-  function zoomTo(target) {
-    const from = [...view];
-    const [W, H] = [full[2], full[3]];
-    const t0 = performance.now(), dur = reduce ? 0 : matchMedia('(max-width: 900px)').matches ? 800 : 650;
-    const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-    const step = (now) => {
-      const k = dur ? Math.min(1, (now - t0) / dur) : 1;
-      const e = ease(k);
-      view = from.map((a, i) => a + (target[i] - a) * e);
-      svg.setAttribute('viewBox', view.join(' '));
-      sizes();
-      if (k < 1) requestAnimationFrame(step); else { view = target; render(); }
-    };
-    requestAnimationFrame(step);
-    void W; void H;
-  }
-  function boxFor(code) {
-    const [x0, y0, x1, y1] = byCode.get(code).bbox;
-    const ar = full[2] / full[3];
-    let w = (x1 - x0) * 1.5, h = (y1 - y0) * 1.5;
-    w = Math.max(w, 160); h = Math.max(h, 160 / ar);
-    if (w / h > ar) h = w / ar; else w = h * ar;
-    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-    return [cx - w / 2, cy - h / 2, w, h];
-  }
-  function select(code) {
+  function select(code, instant) {
     if (st.sel === code) return;
     st.sel = code;
     st.factorYear = null;
+    st.pin = false; $('#map-tip').hidden = true;
     $('#map-back').hidden = !code;
-    zoomTo(code ? boxFor(code) : [...full]);
+    const b = code ? distByCode.get(code).getBounds() : homeBounds;
+    const opt = { padding: [24, 24], maxZoom: 14, animate: !reduce && !instant, duration: 0.8 };
+    if (opt.animate) map.flyToBounds(b, opt); else map.fitBounds(b, opt);
     render();
     // Phones: keep the whole map on screen so the zoom can be seen; the details wait behind a button.
     const phone = matchMedia('(max-width: 900px)').matches;
     const more = $('#map-more');
     more.hidden = !(code && phone);
-    if (code && phone) {
+    if (code && phone && !instant) {
       more.textContent = L(`查看${byCode.get(code).zh}詳情 ↓`, `${byCode.get(code).en} details ↓`);
       const r = $('#map-stage').getBoundingClientRect();
       const top = 70; // below the sticky header
@@ -290,14 +317,13 @@
     const rgb = (css) => { const el = document.createElement('i'); el.style.color = css; document.body.append(el); const c = getComputedStyle(el).color; el.remove(); tmp.clearRect(0, 0, 1, 1); tmp.fillStyle = c; tmp.fillRect(0, 0, 1, 1); const [r, g, b, a] = tmp.getImageData(0, 0, 1, 1).data; return `rgba(${r},${g},${b},${(a / 255).toFixed(3)})`; };
     const MUTED = rgb(`color-mix(in srgb, ${INK} 60%, transparent)`), LINE = rgb(`color-mix(in srgb, ${INK} 14%, transparent)`);
     const ACC = st.layer === 'solar' ? rgb('var(--sun-hi)') : rgb('var(--ember-hi)');
-    const mapLine = rgb(getComputedStyle(svg.querySelector('.dist')).stroke);
+    const mapLine = rgb('var(--map-line)');
 
     // 1. The whole map, drawn fresh (not the zoomed view) so the district is seen in context.
     const MW = 660, MH = Math.round(MW * full[3] / full[2]), upp = full[2] / MW;
     const paths = M.districts.map((d) => {
-      const el = svg.querySelector(`.dist[data-code="${d.code}"]`);
       const on = st.sel === d.code, dim = st.sel && !on;
-      return `<path d="${d.d}" fill="${rgb(getComputedStyle(el).fill)}" fill-opacity="${dim ? 0.4 : 1}" stroke="${on ? INK : mapLine}" stroke-width="${(on ? 3 : 0.8) * upp}" stroke-linejoin="round"/>`;
+      return `<path d="${d.d}" fill="${rgb(fillFor(d.code))}" fill-opacity="${dim ? 0.4 : 1}" stroke="${on ? INK : mapLine}" stroke-width="${(on ? 3 : 0.8) * upp}" stroke-linejoin="round"/>`;
     });
     const sel = st.sel && M.districts.find((d) => d.code === st.sel);
     const labels = lang() === 'en' ? [] : M.districts.filter((d) => (st.sel ? d.code === st.sel : st.layer !== 'hke' || supplierOf(d.code) === 'hke')).map((d) => {
@@ -561,72 +587,70 @@
   function renderNotes() {
     const draft = M.status !== 'reviewed';
     $('#map-notes').innerHTML = `<p>${draft ? `<span class="status draft">${esc(L('草稿', 'Draft'))}</span> ${esc(L('地圖數據已由 AI 助手從原文讀取，待維護者核對。', 'Map data read from the sources by the AI assistant, awaiting the maintainer’s check.'))} ` : ''}${esc(L('地界：政府統計處 2021 年人口普查區議會分區界線（為顯示簡化）。', 'Boundaries: Census and Statistics Department, 2021 Census District Council districts (simplified for display).'))}
+      ${esc(L('底圖：地政總署地圖 API（瀏覽地圖時，你的瀏覽器會直接向地政總署伺服器下載地圖圖片）。', 'Base map: Lands Department Map API (your browser downloads the map images directly from the Lands Department).'))}
       <a href="sources.html#registry">${esc(L('全部來源', 'All sources'))} →</a></p>
-      <p>${M.facilities?.status !== 'reviewed' ? `<span class="status draft">${esc(L('草稿', 'Draft'))}</span> ` : ''}${esc(L(`設施：環保署、渠務署、水務署、機電署經空間數據共享平台（CSDI）公開的數據，、地政總署 iGeoCom 及政府地址查詢服務（${M.facilities?.read_on ?? ''} 讀取）。只顯示位置及原文資料，不推算設施排放。`, `Facilities: open data from EPD, DSD, WSD and EMSD on the Common Spatial Data Infrastructure (CSDI), the Lands Department iGeoCom and the government Address Lookup Service (read ${M.facilities?.read_on ?? ''}). Positions and published details only; no facility emissions are estimated.`))} ${esc(L('個別原文坐標與地址不符，照錄。', 'A few source coordinates do not match their addresses; copied as published.'))}</p>
+      <p>${M.facilities?.status !== 'reviewed' ? `<span class="status draft">${esc(L('草稿', 'Draft'))}</span> ` : ''}${esc(L(`設施：環保署、渠務署、水務署、機電署經空間數據共享平台（CSDI）公開的數據、地政總署 iGeoCom 及政府地址查詢服務（${M.facilities?.read_on ?? ''} 讀取）。只顯示位置及原文資料，不推算設施排放。`, `Facilities: open data from EPD, DSD, WSD and EMSD on the Common Spatial Data Infrastructure (CSDI), the Lands Department iGeoCom and the government Address Lookup Service (read ${M.facilities?.read_on ?? ''}). Positions and published details only; no facility emissions are estimated.`))} ${esc(L('個別原文坐標與地址不符，照錄。', 'A few source coordinates do not match their addresses; copied as published.'))}</p>
       <p class="map-dl">${esc(L('下載數據：', 'Download data:'))} <a href="api/v1/hke-district-consumption.csv" download>${esc(L('港燈分區用電 CSV', 'HK Electric by district (CSV)'))}</a> · <a href="api/v1/clp-renewables-by-region.csv" download>${esc(L('中電自家太陽能 CSV', 'CLP customer solar (CSV)'))}</a> · <a href="api/v1/facilities.csv" download>${esc(L('設施 CSV', 'Facilities (CSV)'))}</a></p>`;
   }
 
   /* ---------- events ---------- */
   function bind() {
-    const tip = $('#map-tip'), stage = $('#map-stage');
-    const showTip = (code, x, y) => {
-      tip.innerHTML = tipHtml(code); tip.hidden = false;
+    const tip = $('#map-tip'), stage = $('#map-stage'), hint = $('#map-hint');
+    const place = (x, y, below) => {
       const r = stage.getBoundingClientRect();
       const left = Math.min(r.width - tip.offsetWidth - 8, Math.max(8, x - r.left + 14));
-      const top = Math.max(8, y - r.top - tip.offsetHeight - 12);
+      let top = y - r.top - tip.offsetHeight - 14;
+      if (top < 8) top = below ? Math.min(r.height - tip.offsetHeight - 8, y - r.top + 18) : 8;
       tip.style.transform = `translate(${left}px, ${top}px)`;
     };
-    const setHover = (code) => {
-      if (st.hover === code) return;
-      st.hover = code;
-      $$('.dist', svg).forEach((p) => p.classList.toggle('hover', p.dataset.code === code));
-      if (code) $('#map-g').append(svg.querySelector(`.dist[data-code="${code}"]`)); // bring to front
-      const sel = st.sel && svg.querySelector(`.dist[data-code="${st.sel}"]`);
-      if (sel && st.sel !== code) $('#map-g').append(sel);
-    };
-    const showPtTip = (c, x, y) => {
-      tip.innerHTML = ptTip(c.dataset.l, +c.dataset.i); tip.hidden = false;
-      const r = stage.getBoundingClientRect();
-      const left = Math.min(r.width - tip.offsetWidth - 8, Math.max(8, x - r.left + 14));
-      const top = y - r.top - tip.offsetHeight - 14 < 8 ? Math.min(r.height - tip.offsetHeight - 8, y - r.top + 18) : y - r.top - tip.offsetHeight - 14;
-      tip.style.transform = `translate(${left}px, ${top}px)`;
-    };
-    svg.addEventListener('pointermove', (e) => {
-      if (st.pin) return;
-      const c = e.target.closest('.pt');
-      if (c && e.pointerType !== 'touch') { setHover(null); showPtTip(c, e.clientX, e.clientY); return; }
-      const p = e.target.closest('.dist');
-      if (!p || e.pointerType === 'touch') { setHover(null); tip.hidden = true; return; }
-      setHover(p.dataset.code); showTip(p.dataset.code, e.clientX, e.clientY);
+    const showTip = (code, x, y) => { tip.innerHTML = tipHtml(code); tip.hidden = false; place(x, y); };
+    const showPtTip = (m, x, y) => { tip.innerHTML = ptTip(m.fk, m.fi); tip.hidden = false; place(x, y, true); };
+    const setHover = (code) => { if (st.hover === code) return; st.hover = code; paint(); };
+    let hintT;
+    const flash = (text) => { hint.textContent = text; hint.hidden = false; clearTimeout(hintT); hintT = setTimeout(() => { hint.hidden = true; }, 1600); };
+
+    distLayer.on('mousemove', (e) => {
+      if (st.pin || touch) return;
+      const code = e.layer.feature.properties.code;
+      setHover(code); showTip(code, e.originalEvent.clientX, e.originalEvent.clientY);
     });
-    svg.addEventListener('pointerleave', () => { if (st.pin) return; setHover(null); tip.hidden = true; });
-    svg.addEventListener('click', (e) => {
-      // A tap or click on a dot shows its details and keeps them until the next tap.
-      const c = e.target.closest('.pt');
-      if (c) {
-        st.pin = true; setHover(null); showPtTip(c, e.clientX, e.clientY);
-        // On phones keep the details clear of the bottom tab bar.
-        const tb = tip.getBoundingClientRect(), room = innerHeight - (matchMedia('(max-width: 720px)').matches ? 100 : 16);
-        if (tb.bottom > room) scrollBy({ top: tb.bottom - room, behavior: reduce ? 'auto' : 'smooth' });
-        return;
-      }
+    distLayer.on('mouseout', () => { if (st.pin) return; setHover(null); tip.hidden = true; });
+    distLayer.on('click', (e) => {
       if (st.pin) { st.pin = false; tip.hidden = true; return; }
-      const p = e.target.closest('.dist');
-      tip.hidden = true;
-      if (p) select(p.dataset.code); else if (st.sel) select(null);
+      tip.hidden = true; select(e.layer.feature.properties.code);
     });
+    ptGroup.on('mouseover mousemove', (e) => { if (st.pin || touch) return; setHover(null); showPtTip(e.layer, e.originalEvent.clientX, e.originalEvent.clientY); box.style.cursor = 'pointer'; });
+    ptGroup.on('mouseout', () => { box.style.cursor = ''; if (!st.pin) tip.hidden = true; });
+    ptGroup.on('click', (e) => {
+      // A tap or click on a dot shows its details and keeps them until the next tap.
+      st.pin = true; setHover(null); showPtTip(e.layer, e.originalEvent.clientX, e.originalEvent.clientY);
+      const tb = tip.getBoundingClientRect(), room = innerHeight - (matchMedia('(max-width: 720px)').matches ? 100 : 16);
+      if (tb.bottom > room) scrollBy({ top: tb.bottom - room, behavior: reduce ? 'auto' : 'smooth' });
+    });
+    map.on('click', () => { if (st.pin) { st.pin = false; tip.hidden = true; } });
+    map.on('movestart zoomstart', () => { if (!st.pin) tip.hidden = true; });
+    // The mouse wheel scrolls the page until the map is clicked (or Ctrl / ⌘ is held), so the page does not get stuck.
+    stage.addEventListener('wheel', (e) => {
+      if (st.wheel || e.ctrlKey || e.metaKey) return;
+      e.stopPropagation();
+      flash(L('點一下地圖，或按住 Ctrl／⌘ 再用滾輪縮放', 'Click the map, or hold Ctrl / ⌘, to zoom with the wheel'));
+    }, { capture: true });
+    box.addEventListener('mousedown', () => { st.wheel = true; });
+    stage.addEventListener('mouseleave', () => { st.wheel = false; });
+    if (touch) box.addEventListener('touchmove', (e) => { if (e.touches.length === 1 && !map.dragging.enabled()) flash(L('用兩隻手指移動及放大地圖', 'Use two fingers to move and zoom the map')); }, { passive: true });
+    $('#map-base').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-base]'); if (!b || b.dataset.base === st.base) return;
+      st.base = b.dataset.base;
+      if (st.base === 'photo') { map.removeLayer(base); photo.addTo(map); } else { map.removeLayer(photo); base.addTo(map); }
+      render();
+    });
+    $('#map-district').addEventListener('change', (e) => select(e.target.value || null));
     $('#map-fac-chips').addEventListener('click', (e) => {
       const b = e.target.closest('[data-fac]'); if (!b) return;
       st.fac.has(b.dataset.fac) ? st.fac.delete(b.dataset.fac) : st.fac.add(b.dataset.fac);
       st.pin = false; tip.hidden = true;
       render();
     });
-    svg.addEventListener('keydown', (e) => {
-      const p = e.target.closest('.dist');
-      if (p && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); select(p.dataset.code); }
-    });
-    svg.addEventListener('focusin', (e) => { const p = e.target.closest('.dist'); if (p) { const r = p.getBoundingClientRect(); setHover(p.dataset.code); showTip(p.dataset.code, r.left + r.width / 2, r.top + r.height / 2); } });
-    svg.addEventListener('focusout', () => { setHover(null); tip.hidden = true; });
     $('#map-back').addEventListener('click', () => select(null));
     $('#map-share').addEventListener('click', (e) => {
       if (e.target.closest('[data-copy-link]')) window.HKOC?.copyLink(e.target.closest('[data-copy-link]'));

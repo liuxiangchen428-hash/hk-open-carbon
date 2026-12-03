@@ -24,7 +24,7 @@ const mark = `<svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
   <path d="M19.5 16C21.6 14.2 23.4 12.4 25 10.6" stroke="var(--mark-bg)" stroke-width=".9" fill="none" stroke-linecap="round"/>
 </svg>`;
 
-export function layout({ file, title, description, body, stats, script }) {
+export function layout({ file, title, description, body, stats, script, vendor = [] }) {
   const links = nav
     .map((n) => `<a href="${n.file}"${n.file === file || (n.file === 'calculator.html' && file === 'business.html') ? ' aria-current="page"' : ''}>${t(n.zh, n.en)}</a>`)
     .join('');
@@ -42,7 +42,7 @@ export function layout({ file, title, description, body, stats, script }) {
 <link rel="icon" href="assets/favicon.svg?v=${stats.v}" type="image/svg+xml">
 <link rel="apple-touch-icon" href="assets/icon-180.png?v=${stats.v}">
 <meta name="theme-color" content="#0b1d18">
-<link rel="stylesheet" href="assets/style.css?v=${stats.v}">
+${vendor.filter((f) => f.endsWith('.css')).map((f) => `<link rel="stylesheet" href="assets/vendor/${f}?v=${stats.v}">\n`).join('')}<link rel="stylesheet" href="assets/style.css?v=${stats.v}">
 <script>try{var l=localStorage.getItem('hkoc-lang');if(l)document.documentElement.dataset.lang=l;var m=localStorage.getItem('hkoc-theme');if(m==='light'||m==='dark')document.documentElement.dataset.theme=m;}catch(e){}
 (function(){var q=new URLSearchParams(location.search),h=document.documentElement;if(q.get('embed')==='1'){h.dataset.embed='1';var g=q.get('lang');if(g==='en'||g==='zh')h.dataset.lang=g;}})();</script>
 </head>
@@ -91,7 +91,7 @@ ${body}
     </div>
   </div>
 </footer>
-<script src="assets/app.js?v=${stats.v}" defer></script>${script ? `\n<script src="assets/${script}?v=${stats.v}" defer></script>` : ''}
+${vendor.filter((f) => f.endsWith('.js')).map((f) => `<script src="assets/vendor/${f}?v=${stats.v}" defer></script>\n`).join('')}<script src="assets/app.js?v=${stats.v}" defer></script>${script ? `\n<script src="assets/${script}?v=${stats.v}" defer></script>` : ''}
 </body>
 </html>
 `;

@@ -112,7 +112,9 @@ cpSync(join(root, 'site', 'assets'), join(out, 'assets'), { recursive: true });
 
 writeFileSync(join(out, 'assets', 'data.json'), JSON.stringify(data));
 writeFileSync(join(out, 'assets', 'map.json'), JSON.stringify(mapData));
-writeFileSync(join(out, 'assets', 'facilities.json'), JSON.stringify(facilities.layers.map(({ items, ...l }) => ({ ...l, items: items.map(({ lon, lat, ...i }) => i) }))));
+writeFileSync(join(out, 'assets', 'facilities.json'), JSON.stringify(facilities.layers));
+// Finer district boundaries in longitude/latitude for the street map (map.js).
+cpSync(join(mapDir, 'hk-districts-geo.json'), join(out, 'assets', 'districts-geo.json'));
 writeFileSync(join(out, 'api', 'v1', 'facilities.csv'), facilityCsv);
 for (const f of ['hke-district-consumption.csv', 'clp-renewables-by-region.csv']) cpSync(join(mapDir, f), join(out, 'api', 'v1', f));
 cpSync(join(benchDir, 'clp-sales-by-segment.csv'), join(out, 'api', 'v1', 'clp-sales-by-segment.csv'));
@@ -130,7 +132,7 @@ const stats = {
 };
 // Version tag for asset URLs, so browsers fetch new CSS/JS/data after each change instead of a cached copy.
 const hash = createHash('sha256');
-for (const f of ['style.css', 'app.js', 'map.js', 'biz.js', 'data.json', 'map.json', 'facilities.json', 'favicon.svg', 'icon-180.png']) hash.update(readFileSync(join(out, 'assets', f)));
+for (const f of ['style.css', 'app.js', 'map.js', 'biz.js', 'data.json', 'map.json', 'facilities.json', 'districts-geo.json', 'favicon.svg', 'icon-180.png']) hash.update(readFileSync(join(out, 'assets', f)));
 stats.v = hash.digest('hex').slice(0, 10);
 for (const page of pages) {
   writeFileSync(join(out, page.file), layout({ ...page, body: page.body(stats), stats }));
