@@ -2,7 +2,7 @@
 // Take screenshots of the website on GitHub's machines, where outside services
 // (for example the Lands Department map tiles) can be reached.
 //
-// Triggers the screenshot workflow, waits, reads the PNGs it printed into its
+// Triggers the screenshot workflow, waits, reads the images it printed into its
 // log, saves them under .cache/shots/ (git-ignored), then deletes the run's log.
 //
 // Usage:
@@ -52,12 +52,13 @@ for (const line of lines) {
   const b = line.match(/^===HKOC-SHOT (\d+)=== (\{.*\})$/);
   if (b) { cur = { n: b[1], meta: JSON.parse(b[2]) }; buf = []; continue; }
   if (cur && line === `===HKOC-SHOT-END ${cur.n}===`) {
-    const file = join(outDir, `shot-${cur.n}.png`);
+    const file = join(outDir, `shot-${cur.n}.${cur.meta.type === 'jpeg' ? 'jpg' : 'png'}`);
     if (buf.length) writeFileSync(file, Buffer.from(buf.join(''), 'base64'));
     saved.push({ ...cur.meta, file: buf.length ? file : null });
     cur = null; continue;
   }
-  if (cur) buf.push(line.trim());
+  // Keep only base64 lines (the log can carry other lines in between).
+  if (cur && /^[A-Za-z0-9+/=]+$/.test(line.trim())) buf.push(line.trim());
 }
 if (run.conclusion === 'success' && saved.length === shots.length) {
   try { gh('api', '-X', 'DELETE', `repos/${REPO}/actions/runs/${run.id}/logs`); } catch {}

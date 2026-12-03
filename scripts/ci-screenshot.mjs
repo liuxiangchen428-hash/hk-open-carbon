@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Runs inside the screenshot GitHub Actions workflow. Serves site-dist/, opens
-// each requested page and prints a PNG screenshot between markers:
+// each requested page and prints a JPEG screenshot between markers:
 //
 //   ===HKOC-SHOT <n>=== {json metadata}
 //   <base64, wrapped at 76 characters>
@@ -38,8 +38,9 @@ for (const s of shots) {
   try {
     await p.goto(`http://localhost:4173/${page}`, { waitUntil: 'networkidle', timeout: 60_000 });
     await p.waitForTimeout(2500);
-    const png = await p.screenshot({ fullPage: false });
+    const png = await p.screenshot({ fullPage: false, type: 'jpeg', quality: 82 });
     meta.bytes = png.length;
+    meta.type = 'jpeg';
     meta.failed_requests = meta.failed_requests.slice(0, 10);
     console.log(`===HKOC-SHOT ${n}=== ${JSON.stringify(meta)}`);
     console.log(png.toString('base64').replace(/.{1,76}/g, '$&\n').trimEnd());
