@@ -375,6 +375,7 @@ const map = () => `
       <div class="share-tools" id="map-share"><button type="button" class="pill pill-sm" data-copy-link>${t('複製連結', 'Copy link')}</button><button type="button" class="pill pill-sm" data-embed>${t('嵌入', 'Embed')} &lt;/&gt;</button><button type="button" class="pill pill-sm" data-save-chart>${t('下載圖片', 'Save image')} ↓</button></div>
     </div>
   </div>
+  <div class="map-fac" id="map-fac" role="group" aria-labelledby="map-fac-k"><span class="mf-k" id="map-fac-k">${t('設施', 'Facilities')}</span><div class="mf-chips" id="map-fac-chips"></div></div>
   <div class="map-grid">
     <div class="map-stage" id="map-stage">
       <svg id="map-svg" role="img" aria-label="Map of Hong Kong's 18 districts"></svg>
@@ -481,7 +482,7 @@ export const pages = [
   {
     file: 'map.html',
     title: { zh: '碳地圖', en: 'Carbon map' },
-    description: 'Hong Kong district map: power supplier and emission factor, HK Electric consumption by district, and CLP customer solar by region.',
+    description: 'Hong Kong district map: power supplier and emission factor, HK Electric consumption by district, CLP customer solar by region, and facilities such as power stations, waste and sewage plants and EV chargers.',
     body: map,
     script: 'map.js',
   },

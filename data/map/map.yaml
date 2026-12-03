@@ -20,6 +20,31 @@ supply_areas:
   HK-HKE: [A, B, C, D]
   HK-CLP: [E, F, G, H, J, K, L, M, N, P, Q, R, S, T]
 
+facilities:
+  # Points shown on the map: names, addresses and fields copied as published; positions from the
+  # source coordinates, placed with the same projection as the district boundaries.
+  file: facilities.json
+  made_by: scripts/make-facility-map.mjs
+  status: draft
+  read_on: 2026-12-03
+  sources:
+    - src-als-castle-peak-ps
+    - src-als-black-point-ps
+    - src-epd-waste-facilities-csdi
+    - src-epd-recycling-stations-csdi
+    - src-dsd-facilities-csdi
+    - src-wsd-water-treatment-works-csdi
+    - src-epd-ev-chargers-csdi
+    - src-emsd-eersb-csdi
+  notes:
+    zh-Hant: 地圖只顯示設施位置及原文資料，不按設施推算排放。南丫發電廠不在政府地址查詢服務內，暫未加入。
+    en: The map shows where facilities are and what the sources say about them; it does not estimate their emissions. Lamma Power Station is not in the government Address Lookup Service and is not shown yet.
+  verification:
+    - by: claude
+      method: text-extract
+      date: 2026-12-03
+      note: Written by script from the CSDI GeoJSON and Address Lookup Service answers fetched via Actions. Counts checked against the files (power 2, waste 24, recycling stations 12, sewage STW/STP 71, water treatment works 18, EV charger locations 992, EERS buildings 269).
+
 tables:
   - file: hke-district-consumption.csv
     sources: [src-hke-district-consumption, src-hke-district-consumption-type]

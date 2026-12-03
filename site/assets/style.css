@@ -1939,3 +1939,38 @@ body:has(.drawer.open) .tabbar, body:has(.drawer.open) .ai, body:has(.drawer.ope
   .d-grip span { width: 40px; height: 5px; border-radius: 3px; background: var(--line-strong); }
   .drawer-inner { padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* ---------- Carbon map: facility points (CSDI open data) ---------- */
+.map-fac { display: flex; align-items: center; gap: 10px; margin: -4px 0 14px; min-width: 0; }
+.mf-k { flex: none; font-size: 13px; font-weight: 700; color: var(--muted); }
+.mf-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.mf-wait { font-size: 13px; color: var(--muted); }
+.mf-chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--edge); background: var(--glass); color: var(--ink-2); font: 600 13px var(--sans); white-space: nowrap; cursor: pointer; transition: background .2s, border-color .2s, color .2s; }
+.mf-chip i { width: 9px; height: 9px; border-radius: 50%; background: var(--pc); opacity: .3; transition: opacity .2s; }
+.mf-chip span { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+.mf-chip[aria-pressed="true"] { background: color-mix(in srgb, var(--pc) 13%, var(--glass-hi)); border-color: color-mix(in srgb, var(--pc) 45%, transparent); color: var(--ink); }
+.mf-chip[aria-pressed="true"] i { opacity: 1; }
+.mf-chip:focus-visible { outline: 2px solid var(--pc); outline-offset: 2px; }
+@media (max-width: 720px) {
+  .map-fac { align-items: center; margin: -6px -16px 12px; padding-left: 16px; }
+  .mf-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 2px 16px 2px 0; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); }
+  .mf-chips::-webkit-scrollbar { display: none; }
+}
+.pt { fill: var(--pc); stroke: var(--bg); stroke-width: var(--sw); cursor: pointer; }
+.pt.old { fill: var(--bg); stroke: var(--pc); }
+.pt:hover { stroke: var(--ink); }
+.pts[data-l="power"] .pt { filter: drop-shadow(0 1px 2px rgb(0 0 0 / .35)); }
+@media (prefers-reduced-motion: no-preference) { .pts { animation: fade .35s ease both; } }
+.map-tip .pt-k { display: flex; align-items: center; gap: 6px; font-weight: 600; color: var(--ink); }
+.map-tip .pt-k i, .mp-fac i { flex: none; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--pc); }
+.map-tip .pt-src { color: var(--muted); font-size: 11.5px; margin-top: 6px; }
+.map-tip .pt-st { display: inline; font-size: inherit; font-weight: 700; color: var(--c-move); }
+.map-tip .pt-st.old { color: var(--muted); }
+.map-legend i.dot { width: 10px; height: 10px; border-radius: 50% !important; background: var(--pc); }
+.mp-fac { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 1px; }
+.mp-fac button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 6px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: 500 14px var(--sans); text-align: left; cursor: pointer; }
+.mp-fac button:hover { background: var(--fill); }
+.mp-fac button span { flex: 1; }
+.mp-fac button b { font-variant-numeric: tabular-nums; }
+.mp-fac button[aria-pressed="false"] i { opacity: .3; }
+.mp-fac small { display: block; padding: 0 6px 6px 24px; color: var(--muted); font-size: 12px; line-height: 1.5; }

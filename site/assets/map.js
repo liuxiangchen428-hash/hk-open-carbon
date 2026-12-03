@@ -1,5 +1,6 @@
 /* HK Open Carbon Platform — district carbon map (map.html). No dependencies.
    Layers: supply area and emission factor; HK Electric consumption by district; CLP customer solar by region.
+   Facility points (power stations, waste, recycling, sewage, water, EV chargers, registered buildings) can be shown on any layer.
    Every number shown is copied from data/map/*.csv or the factor library; nothing is estimated here. */
 (() => {
   'use strict';
@@ -17,8 +18,12 @@
   if (!svg) return;
   const KOWLOON = ['E', 'F', 'G', 'H', 'J'];
   const NT = ['K', 'L', 'M', 'N', 'P', 'Q', 'R', 'S'];
-  const st = { layer: 'supply', sel: null, hover: null, hkePeriod: null, solarMonth: null, factorYear: null };
-  let M, F, byCode, full, view;
+  const st = { layer: 'supply', sel: null, hover: null, hkePeriod: null, solarMonth: null, factorYear: null, fac: new Set(['power']), pin: false };
+  let M, F, byCode, full, view, FAC = null, ptsKey = '';
+  // Facility layers: colour and the short source name shown in tooltips.
+  const FCOL = { power: 'var(--c-elec)', waste: 'var(--c-waste)', recycle: 'var(--c-move)', sewage: 'var(--c-fuel)', water: 'var(--c-bldg)', ev: 'var(--c-gas)', eeb: 'var(--c-water)' };
+  const FSRC = { power: ['政府地址查詢服務', 'Address Lookup Service'], waste: ['環保署（CSDI）', 'EPD (CSDI)'], recycle: ['環保署（CSDI）', 'EPD (CSDI)'], sewage: ['渠務署（CSDI）', 'DSD (CSDI)'], water: ['水務署（CSDI）', 'WSD (CSDI)'], ev: ['環保署（CSDI）', 'EPD (CSDI)'], eeb: ['機電署（CSDI）', 'EMSD (CSDI)'] };
+  const FR = { power: 6.5, ev: 2.6 };
 
   Promise.all([fetch(`assets/map.json?v=${v}`).then((r) => r.json()), fetch(`assets/data.json?v=${v}`).then((r) => r.json())]).then(([m, d]) => {
     M = m;
@@ -40,12 +45,15 @@
     if (['supply', 'hke', 'solar'].includes(hp.get('layer'))) st.layer = hp.get('layer');
     if (periods.includes(hp.get('p'))) st.hkePeriod = hp.get('p');
     if (M.clpRe.some((r) => r.month === hp.get('m'))) st.solarMonth = hp.get('m');
+    if (hp.has('fac')) st.fac = new Set(hp.get('fac').split(',').filter((k) => FCOL[k]));
     draw();
     bind();
     render();
     if (byCode.has(hp.get('d'))) select(hp.get('d'));
     new MutationObserver(render).observe(html, { attributes: true, attributeFilter: ['data-lang'] });
     new ResizeObserver(() => render()).observe(svg);
+    // Facility points load after the map is on screen.
+    fetch(`assets/facilities.json?v=${v}`).then((r) => r.json()).then((f) => { FAC = f; render(); }).catch(() => {});
   });
 
   /* ---------- helpers on the data ---------- */
@@ -64,7 +72,42 @@
   function draw() {
     svg.setAttribute('viewBox', view.join(' '));
     svg.innerHTML = `<g id="map-g">${M.districts.map((d) => `<path class="dist" data-code="${d.code}" d="${d.d}" tabindex="0" role="button" aria-label="${esc(d.zh)} ${esc(d.en)}"></path>`).join('')}</g>
-      <g id="map-labels" aria-hidden="true">${M.districts.map((d) => `<text class="dl" data-code="${d.code}" x="${d.label[0]}" y="${d.label[1]}"></text>`).join('')}</g>`;
+      <g id="map-labels" aria-hidden="true">${M.districts.map((d) => `<text class="dl" data-code="${d.code}" x="${d.label[0]}" y="${d.label[1]}"></text>`).join('')}</g>
+      <g id="map-pts"></g>`;
+    ptsKey = '';
+  }
+
+  /* ---------- facility points ---------- */
+  const facLayer = (k) => FAC?.find((l) => l.key === k);
+  const facName = (i) => (lang() === 'en' ? i.en || i.zh : i.zh || i.en);
+  const eebValid = (i) => i.to >= (M.facilities?.read_on || '');
+  function drawPts() {
+    const key = FAC ? [...st.fac].sort().join(',') : '';
+    if (key === ptsKey) return;
+    ptsKey = key;
+    // Power stations last so they sit on top.
+    const order = (FAC || []).filter((l) => st.fac.has(l.key)).sort((a, b) => (a.key === 'power') - (b.key === 'power'));
+    $('#map-pts').innerHTML = order.map((l) => `<g class="pts" data-l="${l.key}" style="--pc:${FCOL[l.key]}">${l.items.map((i, n) => `<circle class="pt${l.key === 'eeb' && !eebValid(i) ? ' old' : ''}" data-l="${l.key}" data-i="${n}" cx="${i.x}" cy="${i.y}"></circle>`).join('')}</g>`).join('');
+  }
+  // Which district a map point falls in, using the simplified boundaries drawn on the map.
+  let hit;
+  function districtOf(x, y) {
+    if (!hit) { const c = document.createElement('canvas').getContext('2d'); hit = { c, paths: M.districts.map((d) => [d.code, new Path2D(d.d)]) }; }
+    return hit.paths.find(([, p]) => hit.c.isPointInPath(p, x, y))?.[0] ?? null;
+  }
+  function renderChips() {
+    const el = $('#map-fac-chips');
+    if (!FAC) { el.innerHTML = `<span class="mf-wait">${esc(L('載入中…', 'Loading…'))}</span>`; return; }
+    el.innerHTML = FAC.map((l) => `<button type="button" class="mf-chip" data-fac="${l.key}" aria-pressed="${st.fac.has(l.key)}" style="--pc:${FCOL[l.key]}"><i></i>${esc(L(l.zh, l.en))}<span>${num(l.items.length)}</span></button>`).join('');
+  }
+  function ptTip(k, n) {
+    const l = facLayer(k), i = l.items[n];
+    const other = lang() === 'en' ? (i.en && i.zh ? i.zh : '') : (i.zh && i.en ? i.en : '');
+    const kind = L(i.kind_zh || '', i.kind_en || '') || L(l.zh, l.en);
+    const addr = L(i.addr_zh || i.addr_en, i.addr_en || i.addr_zh);
+    const note = L(i.note_zh || '', i.note_en || '');
+    const eeb = k === 'eeb' ? `<p>${esc(L(`登記編號 ${i.reg}`, `Registration ${i.reg}`))}<br>${esc(i.from)} – ${esc(i.to)} · <b class="pt-st${eebValid(i) ? '' : ' old'}">${esc(eebValid(i) ? L('有效', 'valid') : L('已到期', 'expired'))}</b></p>` : '';
+    return `<b>${esc(facName(i))}</b>${other ? `<small>${esc(other)}</small>` : ''}<p class="pt-k" style="--pc:${FCOL[k]}"><i></i>${esc(kind)}</p>${addr ? `<p>${esc(addr)}</p>` : ''}${note ? `<p>${esc(note)}</p>` : ''}${eeb}<p class="pt-src">${esc(L(`來源：${FSRC[k][0]}`, `Source: ${FSRC[k][1]}`))}</p>`;
   }
 
   // t in 0..1 -> colour on the layer's ramp (two ends defined in CSS), mixed in OKLab.
@@ -103,7 +146,8 @@
     if (st.sel) p.set('d', st.sel);
     if (st.layer === 'hke') p.set('p', st.hkePeriod);
     if (st.layer === 'solar') p.set('m', st.solarMonth);
-    history.replaceState(null, '', `#${p}`);
+    if ([...st.fac].join(',') !== 'power') p.set('fac', [...st.fac].join(','));
+    history.replaceState(null, '', `#${String(p).replace(/%2C/g, ',')}`);
   };
   function render() {
     syncHash();
@@ -133,6 +177,8 @@
       tx.textContent = lang() === 'en' ? '' : labelFor(d);
       tx.classList.toggle('hide', !!st.sel && tx.dataset.code !== st.sel);
     }
+    drawPts();
+    renderChips();
     sizes();
     renderLegend();
     renderPanel();
@@ -147,10 +193,22 @@
       tx.style.strokeWidth = `${3 * upp}px`;
     }
     for (const p of $$('.dist', svg)) p.style.strokeWidth = `${(p.classList.contains('sel') ? 2.5 : 0.8) * upp}px`;
+    // Dots keep their size on screen; they grow a little when zoomed into a district.
+    const grow = st.sel ? 1.35 : 1;
+    for (const g of $$('.pts', svg)) {
+      const r = (FR[g.dataset.l] ?? 3.4) * grow * upp;
+      g.style.setProperty('--r', `${r}px`);
+      g.style.setProperty('--sw', `${(g.dataset.l === 'power' ? 2 : 1) * upp}px`);
+      for (const c of g.children) c.setAttribute('r', r);
+    }
   }
 
   function renderLegend() {
     const el = $('#map-legend');
+    renderLegendBase(el);
+    if (FAC && st.fac.size) el.insertAdjacentHTML('beforeend', [...st.fac].map((k) => `<span><i class="dot" style="--pc:${FCOL[k]}"></i>${esc(L(facLayer(k).zh, facLayer(k).en))}</span>`).join(''));
+  }
+  function renderLegendBase(el) {
     if (st.layer === 'supply') {
       el.innerHTML = `<span><i style="background:${fillFor('E')}"></i>${esc(L(`中電 ${latestFactor('clp').text}`, `CLP ${latestFactor('clp').text}`))}</span><span><i style="background:${fillFor('A')}"></i>${esc(L(`港燈 ${latestFactor('hke').text}`, `HK Electric ${latestFactor('hke').text}`))}</span><span class="muted">${esc(L('kg CO₂e / 度，顏色越深排放越高', 'kg CO₂e per kWh; darker = higher'))}</span>`;
     } else if (st.layer === 'hke') {
@@ -248,7 +306,11 @@
     });
     // Draw the selected outline last so its border is not covered.
     if (sel) { const i = M.districts.indexOf(sel); paths.push(paths.splice(i, 1)[0]); }
-    const svgText = `<svg xmlns="http://www.w3.org/2000/svg" width="${MW}" height="${MH}" viewBox="${full.join(' ')}">${paths.join('')}${labels.join('')}</svg>`;
+    const dots = FAC ? [...st.fac].sort((a, b) => (a === 'power') - (b === 'power')).flatMap((k) => {
+      const col = rgb(FCOL[k]), r = (FR[k] ?? 3.4) * upp;
+      return facLayer(k).items.map((i) => `<circle cx="${i.x}" cy="${i.y}" r="${r}" fill="${col}" stroke="${BG}" stroke-width="${(k === 'power' ? 2 : 0.8) * upp}"/>`);
+    }) : [];
+    const svgText = `<svg xmlns="http://www.w3.org/2000/svg" width="${MW}" height="${MH}" viewBox="${full.join(' ')}">${paths.join('')}${labels.join('')}${dots.join('')}</svg>`;
     const img = new Image();
     img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgText)}`;
     await img.decode();
@@ -258,7 +320,7 @@
     const blocks = cardBlocks();
     // Measure the right column first.
     const measure = () => blocks.reduce((h, b) => h + b.h, 0);
-    const bodyH = Math.max(MH + 60, measure());
+    const bodyH = Math.max(MH + 60 + (FAC && st.fac.size ? 48 : 0), measure());
     const H = HEAD + bodyH + 86;
     const cv = Object.assign(document.createElement('canvas'), { width: W * scale, height: H * scale });
     const c = cv.getContext('2d'); c.scale(scale, scale);
@@ -270,9 +332,13 @@
     text(cardSubtitle(), PAD, 90, 15, { col: MUTED });
     // map + legend
     c.drawImage(img, PAD, HEAD, MW, MH);
-    let lx = PAD; const ly = HEAD + MH + 28;
+    let lx = PAD, ly = HEAD + MH + 28;
     for (const it of legendItems()) {
+      // Wrap to a new line when the map width is used up.
+      c.font = `400 13px ${font}`;
+      if (lx > PAD && lx + 20 + c.measureText(it.label).width > PAD + MW) { lx = PAD; ly += 24; }
       if (it.ramp) { const g = c.createLinearGradient(lx, 0, lx + 54, 0); g.addColorStop(0, rgb(`var(--${it.ramp}-lo)`)); g.addColorStop(1, rgb(`var(--${it.ramp}-hi)`)); c.fillStyle = g; c.fillRect(lx, ly - 11, 54, 12); lx += 62; }
+      else if (it.dot) { c.fillStyle = rgb(it.color); c.beginPath(); c.arc(lx + 6, ly - 5, 6, 0, Math.PI * 2); c.fill(); lx += 18; }
       else { c.fillStyle = rgb(it.color); c.fillRect(lx, ly - 11, 14, 12); lx += 20; }
       lx += text(it.label, lx, ly, 13, { col: MUTED }) + 18;
     }
@@ -282,7 +348,9 @@
     for (const b of blocks) { b.draw(c, X, y, RW, { text, INK, MUTED, LINE, ACC, rgb }); y += b.h; }
     // footer
     c.fillStyle = LINE; c.fillRect(PAD, H - 70, W - PAD * 2, 1);
-    text(cardSource(), PAD, H - 44, 13, { col: MUTED });
+    // Shrink the source line if it is wider than the card.
+    c.font = `400 13px ${font}`;
+    text(cardSource(), PAD, H - 44, Math.min(13, Math.floor(13 * (W - PAD * 2) / c.measureText(cardSource()).width * 10) / 10), { col: MUTED });
     text(L('香港開源碳核算平台 · liuxiangchen428-hash.github.io/hk-open-carbon · 數據 CC BY 4.0', 'HK Open Carbon Platform · liuxiangchen428-hash.github.io/hk-open-carbon · data CC BY 4.0'), PAD, H - 22, 13, { col: MUTED });
     const a = document.createElement('a');
     a.href = cv.toDataURL('image/png');
@@ -299,9 +367,14 @@
     parts.push(L('每度電排放：中電、港燈可持續發展報告', 'Per kWh: CLP and HK Electric sustainability reports'));
     if (st.layer === 'hke' || ['A', 'B', 'C', 'D'].includes(st.sel)) parts.push(L('分區用電：港燈開放數據', 'District use: HK Electric open data'));
     if (st.layer === 'solar' || (st.sel && regionOf(st.sel))) parts.push(L('太陽能：中電開放數據', 'Solar: CLP open data'));
+    if (FAC && st.fac.size) parts.push(L('設施：CSDI 及地址查詢服務', 'Facilities: CSDI and Address Lookup Service'));
     return `${parts.join(L('；', '; '))}${L('。照錄原文，不作推算。', '. Copied as published, nothing estimated.')}`;
   }
   function legendItems() {
+    const dots = FAC ? [...st.fac].map((k) => ({ dot: true, color: FCOL[k], label: L(facLayer(k).zh, facLayer(k).en) })) : [];
+    return [...legendBase(), ...dots];
+  }
+  function legendBase() {
     if (st.layer === 'supply') return [{ color: fillFor('E'), label: L(`中電 ${latestFactor('clp').text}`, `CLP ${latestFactor('clp').text}`) }, { color: fillFor('A'), label: L(`港燈 ${latestFactor('hke').text} kg CO₂e/度`, `HK Electric ${latestFactor('hke').text} kg CO₂e/kWh`) }];
     if (st.layer === 'hke') return [{ ramp: 'ember', label: L('用電量，越深越多', 'Consumption, darker = more') }, { color: 'var(--map-off)', label: L('中電區沒有分區數據', 'No district data (CLP)') }];
     return [{ ramp: 'sun', label: L('發電量，越深越多', 'Generation, darker = more') }, { color: 'var(--map-off)', label: L('沒有數據', 'No data') }];
@@ -447,8 +520,19 @@
     } else if (st.sel === 'T') {
       out += `<section class="mp-sec"><h3>${esc(L('自家太陽能及風能', 'Customer solar and wind'))}</h3><p class="mp-src">${esc(L('中電的數字只分九龍、新界，沒有註明離島計入哪一區。', 'CLP splits its figures into Kowloon and the New Territories and does not say where the islands are counted.'))}</p></section>`;
     }
+    out += facSection(st.sel);
     el.innerHTML = out;
     window.HKOC?.roll?.(el, '.mp-big', { dur: 600 });
+  }
+
+  // Facilities in one district: a count for each layer, and names for the short lists.
+  function facSection(code) {
+    if (!FAC) return '';
+    const rows = FAC.map((l) => ({ l, items: l.items.filter((i) => districtOf(i.x, i.y) === code) }));
+    return `<section class="mp-sec"><h3>${esc(L('本區設施', 'Facilities in this district'))}</h3><ul class="mp-fac">${rows.map(({ l, items }) => {
+      const names = items.length && items.length <= 6 && l.key !== 'ev' && l.key !== 'eeb' ? `<small>${items.map((i) => esc(facName(i))).join(L('、', ', '))}</small>` : '';
+      return `<li><button type="button" data-fk="${l.key}" aria-pressed="${st.fac.has(l.key)}" style="--pc:${FCOL[l.key]}"><i></i><span>${esc(L(l.zh, l.en))}</span><b>${num(items.length)}</b></button>${names}</li>`;
+    }).join('')}</ul><p class="mp-src">${esc(L('按地圖上的簡化地界計算，靠近邊界的設施可能歸錯區。點一行可在地圖上顯示或隱藏。', 'Counted with the simplified boundaries on the map; facilities near a boundary may fall in the next district. Click a row to show or hide it on the map.'))}</p></section>`;
   }
 
   function overview() {
@@ -477,7 +561,8 @@
     const draft = M.status !== 'reviewed';
     $('#map-notes').innerHTML = `<p>${draft ? `<span class="status draft">${esc(L('草稿', 'Draft'))}</span> ${esc(L('地圖數據已由 AI 助手從原文讀取，待維護者核對。', 'Map data read from the sources by the AI assistant, awaiting the maintainer’s check.'))} ` : ''}${esc(L('地界：政府統計處 2021 年人口普查區議會分區界線（為顯示簡化）。', 'Boundaries: Census and Statistics Department, 2021 Census District Council districts (simplified for display).'))}
       <a href="sources.html#registry">${esc(L('全部來源', 'All sources'))} →</a></p>
-      <p class="map-dl">${esc(L('下載數據：', 'Download data:'))} <a href="api/v1/hke-district-consumption.csv" download>${esc(L('港燈分區用電 CSV', 'HK Electric by district (CSV)'))}</a> · <a href="api/v1/clp-renewables-by-region.csv" download>${esc(L('中電自家太陽能 CSV', 'CLP customer solar (CSV)'))}</a></p>`;
+      <p>${M.facilities?.status !== 'reviewed' ? `<span class="status draft">${esc(L('草稿', 'Draft'))}</span> ` : ''}${esc(L(`設施：環保署、渠務署、水務署、機電署經空間數據共享平台（CSDI）公開的數據，及政府地址查詢服務（${M.facilities?.read_on ?? ''} 讀取）。只顯示位置及原文資料，不推算設施排放。`, `Facilities: open data from EPD, DSD, WSD and EMSD on the Common Spatial Data Infrastructure (CSDI), and the government Address Lookup Service (read ${M.facilities?.read_on ?? ''}). Positions and published details only; no facility emissions are estimated.`))} ${esc(L(M.facilities?.notes?.['zh-Hant']?.split('。').find((x) => x.includes('南丫')) ? '南丫發電廠暫未加入。' : '', M.facilities?.notes?.en?.includes('Lamma') ? 'Lamma Power Station is not shown yet.' : ''))}</p>
+      <p class="map-dl">${esc(L('下載數據：', 'Download data:'))} <a href="api/v1/hke-district-consumption.csv" download>${esc(L('港燈分區用電 CSV', 'HK Electric by district (CSV)'))}</a> · <a href="api/v1/clp-renewables-by-region.csv" download>${esc(L('中電自家太陽能 CSV', 'CLP customer solar (CSV)'))}</a> · <a href="api/v1/facilities.csv" download>${esc(L('設施 CSV', 'Facilities (CSV)'))}</a></p>`;
   }
 
   /* ---------- events ---------- */
@@ -498,16 +583,42 @@
       const sel = st.sel && svg.querySelector(`.dist[data-code="${st.sel}"]`);
       if (sel && st.sel !== code) $('#map-g').append(sel);
     };
+    const showPtTip = (c, x, y) => {
+      tip.innerHTML = ptTip(c.dataset.l, +c.dataset.i); tip.hidden = false;
+      const r = stage.getBoundingClientRect();
+      const left = Math.min(r.width - tip.offsetWidth - 8, Math.max(8, x - r.left + 14));
+      const top = y - r.top - tip.offsetHeight - 14 < 8 ? Math.min(r.height - tip.offsetHeight - 8, y - r.top + 18) : y - r.top - tip.offsetHeight - 14;
+      tip.style.transform = `translate(${left}px, ${top}px)`;
+    };
     svg.addEventListener('pointermove', (e) => {
+      if (st.pin) return;
+      const c = e.target.closest('.pt');
+      if (c && e.pointerType !== 'touch') { setHover(null); showPtTip(c, e.clientX, e.clientY); return; }
       const p = e.target.closest('.dist');
       if (!p || e.pointerType === 'touch') { setHover(null); tip.hidden = true; return; }
       setHover(p.dataset.code); showTip(p.dataset.code, e.clientX, e.clientY);
     });
-    svg.addEventListener('pointerleave', () => { setHover(null); tip.hidden = true; });
+    svg.addEventListener('pointerleave', () => { if (st.pin) return; setHover(null); tip.hidden = true; });
     svg.addEventListener('click', (e) => {
+      // A tap or click on a dot shows its details and keeps them until the next tap.
+      const c = e.target.closest('.pt');
+      if (c) {
+        st.pin = true; setHover(null); showPtTip(c, e.clientX, e.clientY);
+        // On phones keep the details clear of the bottom tab bar.
+        const tb = tip.getBoundingClientRect(), room = innerHeight - (matchMedia('(max-width: 720px)').matches ? 100 : 16);
+        if (tb.bottom > room) scrollBy({ top: tb.bottom - room, behavior: reduce ? 'auto' : 'smooth' });
+        return;
+      }
+      if (st.pin) { st.pin = false; tip.hidden = true; return; }
       const p = e.target.closest('.dist');
       tip.hidden = true;
       if (p) select(p.dataset.code); else if (st.sel) select(null);
+    });
+    $('#map-fac-chips').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-fac]'); if (!b) return;
+      st.fac.has(b.dataset.fac) ? st.fac.delete(b.dataset.fac) : st.fac.add(b.dataset.fac);
+      st.pin = false; tip.hidden = true;
+      render();
     });
     svg.addEventListener('keydown', (e) => {
       const p = e.target.closest('.dist');
@@ -531,6 +642,7 @@
       const sm = e.target.closest('[data-sm]'); if (sm) { st.solarMonth = sm.dataset.sm; render(); return; }
       const sy = e.target.closest('[data-sy]'); if (sy) { const ms = M.clpRe.map((r) => r.month).filter((m) => m.startsWith(sy.dataset.sy)).sort(); st.solarMonth = ms.at(-1); render(); return; }
       const go = e.target.closest('[data-go]'); if (go) select(go.dataset.go);
+      const fk = e.target.closest('[data-fk]'); if (fk) { st.fac.has(fk.dataset.fk) ? st.fac.delete(fk.dataset.fk) : st.fac.add(fk.dataset.fk); render(); }
     });
   }
 })();

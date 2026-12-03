@@ -63,8 +63,16 @@ const mapData = {
   hke: readCsv('hke-district-consumption.csv'),
   clpRe: readCsv('clp-renewables-by-region.csv'),
   notes: { boundaries: mapMeta.boundaries.notes, supply: mapMeta.supply_areas.source_note, clpRe: mapMeta.tables.find((t) => t.file === 'clp-renewables-by-region.csv').notes },
-  sources: [mapMeta.boundaries.source, ...mapMeta.tables.flatMap((t) => t.sources)],
+  sources: [mapMeta.boundaries.source, ...mapMeta.tables.flatMap((t) => t.sources), ...mapMeta.facilities.sources],
+  facilities: { status: mapMeta.facilities.status, read_on: mapMeta.facilities.read_on instanceof Date ? mapMeta.facilities.read_on.toISOString().slice(0, 10) : String(mapMeta.facilities.read_on), notes: mapMeta.facilities.notes },
 };
+// Facility points (loaded by map.js after the map is drawn) and a flat CSV of them.
+const facilities = JSON.parse(readFileSync(join(mapDir, mapMeta.facilities.file), 'utf8'));
+const csvCell = (v) => (/[",\n]/.test(String(v ?? '')) ? `"${String(v).replace(/"/g, '""')}"` : String(v ?? ''));
+const facilityCsv = [['layer', 'name_zh', 'name_en', 'type_zh', 'type_en', 'address_zh', 'address_en', 'details_zh', 'details_en', 'longitude', 'latitude', 'source'].join(',')]
+  .concat(facilities.layers.flatMap((l) => l.items.map((i) => [l.key, i.zh, i.en, i.kind_zh, i.kind_en, i.addr_zh, i.addr_en,
+    i.note_zh ?? (i.reg ? `${i.reg} ${i.from} 至 ${i.to}` : ''), i.note_en ?? (i.reg ? `${i.reg} ${i.from} to ${i.to}` : ''), i.lon, i.lat, i.src ?? l.sources[0]].map(csvCell).join(','))))
+  .join('\n') + '\n';
 
 // Published averages for comparison (see data/benchmarks/benchmarks.yaml).
 const benchDir = join(root, 'data', 'benchmarks');
@@ -104,6 +112,8 @@ cpSync(join(root, 'site', 'assets'), join(out, 'assets'), { recursive: true });
 
 writeFileSync(join(out, 'assets', 'data.json'), JSON.stringify(data));
 writeFileSync(join(out, 'assets', 'map.json'), JSON.stringify(mapData));
+writeFileSync(join(out, 'assets', 'facilities.json'), JSON.stringify(facilities.layers.map(({ items, ...l }) => ({ ...l, items: items.map(({ lon, lat, ...i }) => i) }))));
+writeFileSync(join(out, 'api', 'v1', 'facilities.csv'), facilityCsv);
 for (const f of ['hke-district-consumption.csv', 'clp-renewables-by-region.csv']) cpSync(join(mapDir, f), join(out, 'api', 'v1', f));
 cpSync(join(benchDir, 'clp-sales-by-segment.csv'), join(out, 'api', 'v1', 'clp-sales-by-segment.csv'));
 // Public, stable API files (same content as the release bundle).
@@ -120,7 +130,7 @@ const stats = {
 };
 // Version tag for asset URLs, so browsers fetch new CSS/JS/data after each change instead of a cached copy.
 const hash = createHash('sha256');
-for (const f of ['style.css', 'app.js', 'map.js', 'biz.js', 'data.json', 'map.json', 'favicon.svg', 'icon-180.png']) hash.update(readFileSync(join(out, 'assets', f)));
+for (const f of ['style.css', 'app.js', 'map.js', 'biz.js', 'data.json', 'map.json', 'facilities.json', 'favicon.svg', 'icon-180.png']) hash.update(readFileSync(join(out, 'assets', f)));
 stats.v = hash.digest('hex').slice(0, 10);
 for (const page of pages) {
   writeFileSync(join(out, page.file), layout({ ...page, body: page.body(stats), stats }));

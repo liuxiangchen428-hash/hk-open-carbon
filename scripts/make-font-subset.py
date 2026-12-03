@@ -19,7 +19,8 @@ root = pathlib.Path(__file__).resolve().parent.parent
 src = pathlib.Path(sys.argv[1])
 dist = root / 'site-dist'
 text = ''
-for p in list(dist.glob('*.html')) + list((dist / 'assets').glob('*.js')) + list((dist / 'assets').glob('*.json')):
+# facilities.json is left out: hundreds of street addresses would add ~100 KB of rare characters; they fall back to the system font.
+for p in list(dist.glob('*.html')) + list((dist / 'assets').glob('*.js')) + [j for j in (dist / 'assets').glob('*.json') if j.name != 'facilities.json']:
     text += p.read_text(encoding='utf-8')
 chars = {c for c in text if ord(c) >= 0x20}
 # Always keep basic Latin, Latin-1, general punctuation, CJK punctuation and full-width forms.
