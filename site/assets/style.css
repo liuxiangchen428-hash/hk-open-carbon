@@ -2007,3 +2007,4 @@ body:has(.drawer.open) .tabbar, body:has(.drawer.open) .ai, body:has(.drawer.ope
 .map-stage .map-tip { z-index: 1100; }
 @media (max-width: 900px) { .map-stage .map-legend { max-width: none; } }
 @media (max-width: 720px) { .map-credit span { display: none; } .map-credit { padding: 3px; } }
+.map-top .map-back { background: var(--glass-solid); border: 1px solid var(--edge); box-shadow: var(--gshadow); color: var(--ink); }
