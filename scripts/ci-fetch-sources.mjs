@@ -88,6 +88,12 @@ for (const id of ids) {
       try {
         res = await fetch(u, { headers: { 'User-Agent': UA }, redirect: 'follow' });
         meta.attempts.push(`${u} -> HTTP ${res.status}`);
+        // Images (for example map tiles): report type, size and checksum only.
+        if (res.ok && /^image\//i.test(res.headers.get('content-type') ?? '')) {
+          const img = Buffer.from(await res.arrayBuffer());
+          Object.assign(meta, { ok: true, kind: 'image', url: u, http_status: res.status, content_type: res.headers.get('content-type'), bytes: img.length, sha256: createHash('sha256').update(img).digest('hex') });
+          break;
+        }
         if (res.ok) {
           body = decodeBody(Buffer.from(await res.arrayBuffer()), meta);
           if (body) { meta.url = u; meta.from_archive = u !== src.url; break; }
@@ -98,6 +104,12 @@ for (const id of ids) {
         meta.attempts.push(`${u} -> ${e.message}${e.cause ? ` (${e.cause.code ?? ''} ${e.cause.message ?? ''})` : ''}`);
         res = null;
       }
+    }
+    if (meta.kind === 'image') {
+      meta.chars = 0;
+      console.log(`===HKOC-BEGIN ${id}=== ${JSON.stringify(meta)}`);
+      console.log(`===HKOC-END ${id}===`);
+      continue;
     }
     if (!res?.ok) throw new Error(`all downloads failed (${meta.attempts.join('; ')})`);
     meta.http_status = res.status;
