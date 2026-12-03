@@ -25,8 +25,6 @@
   let M, F, G, byCode, full, FAC = null, ptsKey = '';
   let map, base, photo, labels, distLayer, homeBounds, ptGroup, ptRenderer;
   const distByCode = new Map(), labelByCode = new Map();
-  // Small "camera follows the mouse" offset applied on top of Leaflet's own position (CSS translate).
-  const cam = { x: 0, y: 0 };
   // Facility layers: colour and the short source name shown in tooltips.
   const FCOL = { power: 'var(--c-elec)', waste: 'var(--c-waste)', recycle: 'var(--c-move)', sewage: 'var(--c-fuel)', water: 'var(--c-bldg)', ev: 'var(--c-gas)', eeb: 'var(--c-water)' };
   const FSRC = { power: ['政府地址查詢服務', 'Address Lookup Service'], waste: ['環保署（CSDI）', 'EPD (CSDI)'], recycle: ['環保署（CSDI）', 'EPD (CSDI)'], sewage: ['渠務署（CSDI）', 'DSD (CSDI)'], water: ['水務署（CSDI）', 'WSD (CSDI)'], ev: ['環保署（CSDI）', 'EPD (CSDI)'], eeb: ['機電署（CSDI）', 'EMSD (CSDI)'] };
@@ -86,6 +84,7 @@
     map = LL.map(box, {
       zoomSnap: 0.25, zoomDelta: 0.5, wheelPxPerZoomLevel: 90, minZoom: 10, maxZoom: 19,
       attributionControl: false, zoomControl: false, scrollWheelZoom: true, tap: false,
+      renderer: LL.svg({ padding: 0.6 }),
       // On phones one finger scrolls the page; two fingers zoom and move the map.
       dragging: !touch, fadeAnimation: !reduce, zoomAnimation: !reduce, markerZoomAnimation: !reduce,
     });
@@ -102,7 +101,6 @@
       onEachFeature: (f, layer) => distByCode.set(f.properties.code, layer),
     }).addTo(map);
     homeBounds = distLayer.getBounds();
-    map.setMaxBounds(homeBounds.pad(0.35));
     map.fitBounds(homeBounds, { padding: [8, 8], animate: false });
     map.options.minZoom = Math.max(10, Math.floor(map.getZoom() * 4) / 4 - 0.5);
     for (const d of M.districts) {
@@ -110,6 +108,11 @@
     }
     ptRenderer = LL.canvas({ pane: 'pts', padding: 0.3 });
     ptGroup = LL.layerGroup().addTo(map);
+    // Keep the centre of the view inside Hong Kong.
+    map.on('dragend zoomend', () => {
+      const c = map.getCenter();
+      if (!homeBounds.contains(c)) map.panTo([Math.max(homeBounds.getSouth(), Math.min(homeBounds.getNorth(), c.lat)), Math.max(homeBounds.getWest(), Math.min(homeBounds.getEast(), c.lng))]);
+    });
     map.on('zoomend', () => { paint(); sizePts(); if (touch) map.dragging[map.getZoom() > map.options.minZoom + 0.6 ? 'enable' : 'disable'](); });
   }
 
@@ -145,7 +148,7 @@
     const slack = touch ? 9 : 3;
     ptGroup.eachLayer((m) => {
       const q = map.latLngToContainerPoint(m.getLatLng());
-      const d = Math.hypot(q.x + cam.x - cp.x, q.y + cam.y - cp.y);
+      const d = Math.hypot(q.x - cp.x, q.y - cp.y);
       if (d <= m.getRadius() + slack && d <= bd) { bd = d; best = m; }
     });
     return best;
@@ -608,6 +611,12 @@
   }
 
   /* ---------- events ---------- */
+  // Edge scrolling (desktop): outside the calm middle of the map the view keeps moving that way.
+  const edgeOn = !touch && !reduce;
+  const DEAD = 0.45, VMAX = 900; // calm middle (fraction of half-size); top speed in px per second
+  const edgeCurve = (n) => { const a = Math.abs(n); return a <= DEAD ? 0 : Math.sign(n) * Math.min(1, (a - DEAD) / (1 - DEAD)) ** 1.6; };
+  const edgeRamp = (e) => { const r = box.getBoundingClientRect(); return [edgeCurve(((e.clientX - r.left) / r.width) * 2 - 1), edgeCurve(((e.clientY - r.top) / r.height) * 2 - 1)]; };
+  const edgeActive = (e) => edgeOn && !e.buttons && !e.target.closest?.('.leaflet-control-container, .map-top, .map-legend, .map-credit, .map-tip') && edgeRamp(e).some(Boolean);
   function bind() {
     const tip = $('#map-tip'), stage = $('#map-stage'), hint = $('#map-hint');
     const place = (x, y, below) => {
@@ -630,6 +639,8 @@
     distLayer.on('click', (e) => { clickCode = e.layer.feature.properties.code; });
     map.on('mousemove', (e) => {
       if (st.pin || touch) return;
+      // In the edge zone the map scrolls, so no hover there.
+      if (edgeActive(e.originalEvent)) { setHover(null); tip.hidden = true; return; }
       const m = hitPt(e.containerPoint);
       box.style.cursor = m || overCode ? 'pointer' : '';
       if (m) { setHover(null); showPtTip(m, e.originalEvent.clientX, e.originalEvent.clientY); return; }
@@ -661,27 +672,37 @@
     box.addEventListener('mousedown', () => { st.wheel = true; });
     stage.addEventListener('mouseleave', () => { st.wheel = false; });
     if (touch) box.addEventListener('touchmove', (e) => { if (e.touches.length === 1 && !map.dragging.enabled()) flash(L('用兩隻手指移動及放大地圖', 'Use two fingers to move and zoom the map')); }, { passive: true });
-    // Camera follows the mouse: move right and the view drifts right (the map slides left), up to about 5% of the frame.
-    // Desktop only; off while dragging and for "reduce motion". Eased each frame towards the target.
-    if (!touch && !reduce) {
-      const pane = box.querySelector('.leaflet-map-pane');
-      const tgt = { x: 0, y: 0 };
-      let raf = 0, dragging = false;
-      const step = () => {
-        cam.x += (tgt.x - cam.x) * 0.09; cam.y += (tgt.y - cam.y) * 0.09;
-        if (Math.abs(tgt.x - cam.x) < 0.05 && Math.abs(tgt.y - cam.y) < 0.05) { cam.x = tgt.x; cam.y = tgt.y; raf = 0; } else raf = requestAnimationFrame(step);
-        pane.style.translate = cam.x || cam.y ? `${cam.x.toFixed(2)}px ${cam.y.toFixed(2)}px` : '';
+    // Edge scrolling: with the mouse away from the middle of the map, the view keeps moving that way
+    // (faster nearer the edge) until the centre reaches the edge of Hong Kong. Desktop only; not while
+    // dragging, over the map's own buttons, with a pinned detail box, or with "reduce motion".
+    if (edgeOn) {
+      const vel = { x: 0, y: 0 };
+      let raf = 0, last = 0, dragging = false, moving = false, sinceEnd = 0;
+      const stop = () => { vel.x = vel.y = 0; };
+      const step = (now) => {
+        const dt = Math.min(0.05, (now - last) / 1000 || 0.016); last = now;
+        if (!vel.x && !vel.y) { raf = 0; if (moving) { moving = false; map.fire('moveend'); } return; }
+        const z = map.getZoom(), c = map.project(map.getCenter(), z);
+        const lo = map.project(homeBounds.getNorthWest(), z), hi = map.project(homeBounds.getSouthEast(), z);
+        const nx = Math.max(lo.x, Math.min(hi.x, c.x + vel.x * dt)), ny = Math.max(lo.y, Math.min(hi.y, c.y + vel.y * dt));
+        const dx = nx - c.x, dy = ny - c.y;
+        if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) { stop(); raf = requestAnimationFrame(step); return; } // reached the edge
+        if (!moving) { moving = true; setHover(null); if (!st.pin) tip.hidden = true; map.fire('movestart'); }
+        map._rawPanBy(LL.point(dx, dy)); map.fire('move');
+        // Let overlays redraw now and then while moving, not every frame.
+        if ((sinceEnd += dt) > 0.25) { sinceEnd = 0; map.fire('moveend'); }
+        raf = requestAnimationFrame(step);
       };
-      const go = () => { if (!raf) raf = requestAnimationFrame(step); };
+      const go = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(step); } };
       box.addEventListener('mousemove', (e) => {
-        if (dragging) return;
-        const r = box.getBoundingClientRect(), max = Math.min(48, r.width * 0.05);
-        const nx = ((e.clientX - r.left) / r.width) * 2 - 1, ny = ((e.clientY - r.top) / r.height) * 2 - 1;
-        tgt.x = -Math.max(-1, Math.min(1, nx)) * max; tgt.y = -Math.max(-1, Math.min(1, ny)) * max * 0.7;
+        if (dragging || st.pin || e.buttons || e.target.closest('.leaflet-control-container, .map-top, .map-legend, .map-credit, .map-tip')) { stop(); return; }
+        const [rx, ry] = edgeRamp(e);
+        vel.x = rx * VMAX; vel.y = ry * VMAX;
         go();
       });
-      box.addEventListener('mouseleave', () => { tgt.x = 0; tgt.y = 0; go(); });
-      map.on('dragstart', () => { dragging = true; });
+      box.addEventListener('mouseleave', stop);
+      box.addEventListener('mousedown', stop);
+      map.on('dragstart', () => { dragging = true; stop(); });
       map.on('dragend', () => { dragging = false; });
     }
     $('#map-base').addEventListener('click', (e) => {
