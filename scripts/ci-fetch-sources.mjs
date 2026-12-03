@@ -141,6 +141,10 @@ for (const id of ids) {
       meta.zip_files = names;
       text = names.map((n) => `---- file ${n} ----\n${execFileSync('unzip', ['-p', file, n], { encoding: 'utf8', maxBuffer: 1024 * 1024 * 1024 })}`).join('\n');
       meta.kind = 'zip';
+    } else if (/xml/i.test(meta.content_type) && !/html/i.test(meta.content_type)) {
+      // XML answers (for example the Address Lookup Service) keep their tags so fields stay apart.
+      text = buf.toString('utf8');
+      meta.kind = 'xml';
     } else if (/json/i.test(meta.content_type) || /^\s*[{[]/.test(buf.subarray(0, 200).toString('utf8'))) {
       text = buf.toString('utf8');
       meta.kind = 'json';
