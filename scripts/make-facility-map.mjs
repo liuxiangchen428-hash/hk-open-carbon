@@ -16,6 +16,7 @@
 import { readFileSync, writeFileSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { hk1980ToWgs84 } from './lib/hk1980.mjs';
+import yaml from 'js-yaml';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -160,6 +161,15 @@ const dates = {};
 }
 
 // The day the files were fetched (their date in .cache/sources/).
+// Records the maintainer chose to leave off the map (data/map/map.yaml, facilities.hidden).
+const hidden = yaml.load(readFileSync(join(root, 'data', 'map', 'map.yaml'), 'utf8')).facilities.hidden ?? [];
+for (const h of hidden) {
+  const l = layers.find((x) => x.key === h.layer);
+  const before = l.items.length;
+  l.items = l.items.filter((i) => !((h.name_en && i.en === h.name_en) || (h.reg && i.reg === h.reg)));
+  if (l.items.length !== before - 1) throw new Error(`hidden record not found exactly once: ${JSON.stringify(h)}`);
+}
+
 const read_on = statSync(join(cache, 'src-emsd-eersb-csdi.txt')).mtime.toISOString().slice(0, 10);
 const out = { note: 'Facility names, addresses and fields copied as published; x, y are map positions in hk-districts.json units.', read_on, layers };
 writeFileSync(join(root, 'data', 'map', 'facilities.json'), JSON.stringify(out));

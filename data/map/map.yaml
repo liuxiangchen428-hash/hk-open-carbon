@@ -25,7 +25,16 @@ facilities:
   # source coordinates, placed with the same projection as the district boundaries.
   file: facilities.json
   made_by: scripts/make-facility-map.mjs
-  status: draft
+  status: reviewed
+  # Records left off the map because the source's coordinates contradict its own address
+  # (maintainer's decision, 2026-12-03; see CLAUDE.md decision log). Check again at the next update.
+  hidden:
+    - layer: ev
+      name_en: Lakeside Garden
+      reason: Address 1 Chui Tong Road, Sai Kung, but the coordinates are those of Cheung Kong Centre II in Central.
+    - layer: eeb
+      reg: EERSB-0219-I
+      reason: Address Eastern Central Plaza, Shau Kei Wan, but the coordinates are in Central.
   read_on: 2026-12-03
   sources:
     - src-als-castle-peak-ps

@@ -17,6 +17,7 @@ Claude 每次開始工作前先讀這份文件。它記錄項目背景、已作�
 
 | 日期 | 決定 | 原因 |
 | --- | --- | --- |
+| 2026-12-03 | 地圖設施圖層：原文坐標與地址不符的 2 個點（充電站翠塘花園、建築能效註冊 EERSB-0219-I）不顯示（`map.yaml` 的 `facilities.hidden`）；其餘標為 reviewed | 維護者看過核對結果後指示 |
 | 2026-12-03 | 碳地圖加「設施」圖層（可疊加在三個圖層上）：發電廠（青山、龍鼓灘位置來自政府地址查詢服務，南丫來自地政總署 iGeoCom）、廢物設施、綠在區區回收站、污水處理（渠務署 STW 及 STP）、濾水廠、公共充電站、建築物能源效益註冊；數據來自 CSDI 公開 GeoJSON，在 Actions 下載後由 `scripts/make-facility-map.mjs` 生成 `data/map/facilities.json`（status draft）；只顯示位置及原文資料，不推算排放；選區後列出本區設施數目；可下載 `api/v1/facilities.csv`。不用實時底圖（避免載入外部服務）。fetch-source 加 `--url`（讀未登記的網頁，只用來找資料位置）、`--grep`（大表只保留相關行）、可解壓 ZIP、XML 原樣保留 | 維護者選擇方式二並要求全部加入 |
 | 2026-11-24 | 網站自帶字型「HKOC Sans」：Noto Sans TC（SIL OFL 1.1，授權在 `site/assets/fonts/OFL.txt`）按網站用到的字截取，常規及粗體各約 150 KB；排在系統字型之後，蘋果設備仍用蘋方、不會下載，Windows 等設備顯示一致。加了新文字後在本地執行 `scripts/make-font-subset.py` 重新截取（需要 fonttools、brotli 及 `@expo-google-fonts/noto-sans-tc` 的 TTF；缺字會自動用系統字型）。首頁搜尋即時提示；手機上系數詳情改為底部抽屜，可向下拖關閉 | 維護者選擇建議 1、3、7 |
 | 2026-11-24 | 頁頂加「外觀」按鈕：跟隨裝置 → 淺色 → 深色循環，選擇存在瀏覽器（`hkoc-theme`）；預設跟隨裝置。CSS 深色規則同時寫成 `:root:where(:not([data-theme="light"]))`（媒體查詢內）和 `:root:where([data-theme="dark"])` | 維護者發現不同時間、不同應用打開顏色不一樣，選擇加切換按鈕 |
@@ -62,7 +63,7 @@ Claude 每次開始工作前先讀這份文件。它記錄項目背景、已作�
 - **網站**：已完成（2026-11-24 改為「玻璃」風格，見決策記錄；新增碳地圖頁），手機版用底部標籤欄、類別可摺疊、每個系列先顯示最近幾年（系數庫、計算器、排放清單、來源與方法四頁，方法併入來源頁，舊連結 methodology.html 自動轉址；繁中/英文；深淺色；手機版）。首頁為互動走勢面板（4 個關鍵系數分頁、懸停讀數、對比按鈕）；系數卡片可切換列表／柱狀圖；詳情有試算及歷年圖。維護者要求：高級但不花哨，首頁不放統計數字（已移到側欄）。原始碼在 `site/`，建置腳本 `scripts/build-site.mjs`，無外部依賴。已部署到 GitHub Pages（見下）。截圖檢查用 Playwright；此環境只有無襯線中文字型，標題在截圖中不會顯示襯線體。
 - **公開**：2026-11-22 倉庫公開，網站以 GitHub Pages 部署（`.github/workflows/pages.yml`，推送到 main 自動更新）。聯絡郵箱 liuxiangchen428@gmail.com。
 - **AI 助手**：已上線（2026-11-22）。Worker 網址 https://hkoc-assistant.liuxiangchen428.workers.dev ，改 `worker/` 推送後由 `deploy-worker` 自動部署（GitHub secrets `CLOUDFLARE_API_TOKEN`、`CLOUDFLARE_ACCOUNT_ID`，令牌 2027-11-22 到期）。需要 `global_fetch_strictly_public` 兼容設定，否則讀取網站數據會出 1042 錯誤。
-- **碳地圖設施圖層**（2026-12-03，draft）：7 類共 1,389 個點，來源見 `data/map/map.yaml` 的 `facilities`。南丫發電廠用地政總署 iGeoCom（維護者提供 CSV；其伺服器缺中間證書，Actions 下載不了，以後更新也由維護者下載，存為 `.cache/sources/src-landsd-igeocom.csv`），HK1980 坐標用 `scripts/lib/hk1980.mjs` 換算（與地址查詢服務比對誤差約 1 米）。已用 iGeoCom 及原文所寫地區核對，發現原文個別坐標錯誤，照錄並記在 map.yaml 的 verification。
+- **碳地圖設施圖層**（2026-12-03，reviewed）：7 類共 1,387 個點（隱藏 2 個原文坐標錯誤的點），來源見 `data/map/map.yaml` 的 `facilities`。南丫發電廠用地政總署 iGeoCom（維護者提供 CSV；其伺服器缺中間證書，Actions 下載不了，以後更新也由維護者下載，存為 `.cache/sources/src-landsd-igeocom.csv`），HK1980 坐標用 `scripts/lib/hk1980.mjs` 換算（與地址查詢服務比對誤差約 1 米）。已用 iGeoCom 及原文所寫地區核對，發現原文個別坐標錯誤，照錄並記在 map.yaml 的 verification。
 - **待維護者決定**：是否邀請顧問；去信政府部門及 IPCC（見 `sources/README.md`），維護者說之後再說。
 - **已知待辦**：見 `sources/README.md` 的待辦清單。
 
