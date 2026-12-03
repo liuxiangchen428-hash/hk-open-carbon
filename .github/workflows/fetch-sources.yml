@@ -21,6 +21,10 @@ on:
         description: "PDF page range, e.g. 10-25 (optional; default all pages)"
         required: false
         default: ""
+      grep:
+        description: "Keep only the first line and lines matching this pattern (optional, for very large tables)"
+        required: false
+        default: ""
       use_archive:
         description: "Download the Internet Archive copy instead of the original link"
         type: boolean
@@ -52,6 +56,7 @@ jobs:
         env:
           IDS: ${{ inputs.ids }}
           URLS: ${{ inputs.urls }}
+          GREP: ${{ inputs.grep }}
           PAGES: ${{ inputs.pages }}
           USE_ARCHIVE: ${{ inputs.use_archive }}
           # Internet Archive responses can carry very large headers.

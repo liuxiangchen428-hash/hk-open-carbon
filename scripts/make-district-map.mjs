@@ -86,6 +86,9 @@ const out = {
   source: 'src-censtatd-dc-2021',
   note: 'Boundaries simplified for display (Douglas-Peucker, 0.45 px in a 1000 px wide map); population (t_pop) and domestic households (dh) copied from the 2021 Census as published.',
   viewBox: [0, 0, W, H],
+  // Projection used for the paths, so points (longitude, latitude) can be placed on the same map:
+  // x = (lon * kx - x0) * s, y = (y0 - lat) * s.
+  proj: { kx: KX, x0: minX, y0: maxY, s: S },
   districts,
 };
 mkdirSync(join(root, 'data', 'map'), { recursive: true });

@@ -7,7 +7,8 @@
 //   ...text...
 //   ===HKOC-END <id>===
 //
-// Env: IDS (comma-separated), PAGES (e.g. "10-25"), USE_ARCHIVE ("true"/"false").
+// Env: IDS (comma-separated), URLS (space-separated, unregistered pages), PAGES (e.g. "10-25"),
+// USE_ARCHIVE ("true"/"false"), GREP (keep only the first line and lines matching this pattern).
 
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -25,6 +26,7 @@ const urls = (process.env.URLS ?? '').split(/\s+/).filter((u) => /^https:\/\//.t
 const ids = [...srcIds, ...urls.map((_, i) => `url-${i + 1}`)];
 const pages = (process.env.PAGES ?? '').trim();
 const useArchive = process.env.USE_ARCHIVE === 'true';
+const grep = (process.env.GREP ?? '').trim();
 if (!ids.length) { console.error('No ids given'); process.exit(1); }
 if (pages && !/^\d+(-\d+)?$/.test(pages)) { console.error(`Bad page range "${pages}"`); process.exit(1); }
 
@@ -131,12 +133,28 @@ for (const id of ids) {
       const start = pages ? Number(pages.split('-')[0]) : 1;
       text = text.split('\f').map((p, i) => `\n---- page ${start + i} ----\n${p}`).join('');
       meta.kind = 'pdf';
+    } else if (isZip) {
+      // Other ZIP files (for example a CSV or GeoJSON download): print each text file inside.
+      const file = join(work, `${id}.zip`);
+      writeFileSync(file, buf);
+      const names = execFileSync('unzip', ['-Z1', file], { encoding: 'utf8' }).split('\n').filter((n) => /\.(csv|json|geojson|txt)$/i.test(n));
+      meta.zip_files = names;
+      text = names.map((n) => `---- file ${n} ----\n${execFileSync('unzip', ['-p', file, n], { encoding: 'utf8', maxBuffer: 1024 * 1024 * 1024 })}`).join('\n');
+      meta.kind = 'zip';
     } else if (/json/i.test(meta.content_type) || /^\s*[{[]/.test(buf.subarray(0, 200).toString('utf8'))) {
       text = buf.toString('utf8');
       meta.kind = 'json';
     } else {
       text = htmlToText(buf.toString('utf8'), meta.final_url);
       meta.kind = 'html';
+    }
+    // GREP: keep only the first line (a header) and lines matching this pattern, for very large tables.
+    if (grep) {
+      const re = new RegExp(grep, 'i');
+      const lines = text.split('\n');
+      text = lines.filter((l, i) => i === 0 || l.startsWith('---- file ') || re.test(l)).join('\n');
+      meta.grep = grep;
+      meta.lines_before_grep = lines.length;
     }
     meta.ok = true;
     meta.chars = text.length;
