@@ -88,7 +88,8 @@
       dragging: !touch, fadeAnimation: !reduce, zoomAnimation: !reduce, markerZoomAnimation: !reduce,
     });
     LL.control.zoom({ position: 'topright', zoomInTitle: L('放大', 'Zoom in'), zoomOutTitle: L('縮小', 'Zoom out') }).addTo(map);
-    for (const [name, z] of [['labels', 450], ['dlabels', 460], ['pts', 470]]) { const pane = map.createPane(name); pane.style.zIndex = z; if (name !== 'pts') pane.style.pointerEvents = 'none'; }
+    // Labels and dots let the mouse through to the districts; dots are found by distance instead (hitPt).
+    for (const [name, z] of [['labels', 450], ['dlabels', 460], ['pts', 470]]) { const pane = map.createPane(name); pane.style.zIndex = z; pane.style.pointerEvents = 'none'; }
     base = LL.tileLayer(`${TILES}/basemap/WGS84/{z}/{x}/{y}.png`, { minZoom: 10, maxZoom: 19, maxNativeZoom: 20, className: 'tl-base' });
     photo = LL.tileLayer(`${TILES}/imagery/WGS84/{z}/{x}/{y}.png`, { minZoom: 10, maxZoom: 19, maxNativeZoom: 19, className: 'tl-photo' });
     labels = LL.tileLayer(labelUrl(), { minZoom: 10, maxZoom: 19, maxNativeZoom: 20, pane: 'labels', className: 'tl-label' });
@@ -105,7 +106,7 @@
     for (const d of M.districts) {
       labelByCode.set(d.code, LL.marker(unproj(d.label), { pane: 'dlabels', interactive: false, keyboard: false, icon: LL.divIcon({ className: 'dlab', html: '<span></span>', iconSize: null }) }).addTo(map));
     }
-    ptRenderer = LL.canvas({ pane: 'pts', padding: 0.3, tolerance: touch ? 8 : 3 });
+    ptRenderer = LL.canvas({ pane: 'pts', padding: 0.3 });
     ptGroup = LL.layerGroup().addTo(map);
     map.on('zoomend', () => { paint(); sizePts(); if (touch) map.dragging[map.getZoom() > map.options.minZoom + 0.6 ? 'enable' : 'disable'](); });
   }
@@ -129,13 +130,24 @@
       const col = cssColor(FCOL[l.key]);
       l.items.forEach((i, n) => {
         const old = l.key === 'eeb' && !eebValid(i);
-        const m = LL.circleMarker([i.lat, i.lon], { renderer: ptRenderer, radius: ptRadius(l.key), color: old ? col : bg, weight: l.key === 'power' ? 2 : old ? 1.5 : 1, fillColor: old ? bg : col, fillOpacity: 1, bubblingMouseEvents: false });
+        const m = LL.circleMarker([i.lat, i.lon], { renderer: ptRenderer, interactive: false, radius: ptRadius(l.key), color: old ? col : bg, weight: l.key === 'power' ? 2 : old ? 1.5 : 1, fillColor: old ? bg : col, fillOpacity: 1 });
         m.fk = l.key; m.fi = n;
         ptGroup.addLayer(m);
       });
     }
   }
   function sizePts() { ptGroup?.eachLayer((m) => m.setRadius(ptRadius(m.fk))); }
+  // The dot under a screen point (top-most first), within its radius plus a little slack.
+  function hitPt(cp) {
+    let best = null, bd = Infinity;
+    const slack = touch ? 9 : 3;
+    ptGroup.eachLayer((m) => {
+      const q = map.latLngToContainerPoint(m.getLatLng());
+      const d = Math.hypot(q.x - cp.x, q.y - cp.y);
+      if (d <= m.getRadius() + slack && d <= bd) { bd = d; best = m; }
+    });
+    return best;
+  }
   // Which district a map point falls in, using the simplified boundaries drawn on the map.
   let hit;
   function districtOf(x, y) {
@@ -235,7 +247,7 @@
       const el = layer.getElement(); if (!el) continue;
       const on = st.sel === code, dim = !!st.sel && !on;
       el.style.fill = fillFor(code);
-      el.style.fillOpacity = String(dim ? op * 0.35 : op);
+      el.style.fillOpacity = String(dim ? op * 0.35 : st.hover === code ? Math.min(0.85, op + 0.14) : op);
       el.classList.toggle('sel', on);
       el.classList.toggle('hover', st.hover === code);
       if (on || st.hover === code) layer.bringToFront();
@@ -609,25 +621,34 @@
     let hintT;
     const flash = (text) => { hint.textContent = text; hint.hidden = false; clearTimeout(hintT); hintT = setTimeout(() => { hint.hidden = true; }, 1600); };
 
-    distLayer.on('mousemove', (e) => {
+    // Districts report which one is under the mouse; the map's own handlers then decide between a dot and a district.
+    let overCode = null, clickCode = null;
+    distLayer.on('mousemove', (e) => { overCode = e.layer.feature.properties.code; });
+    distLayer.on('mouseout', () => { overCode = null; });
+    distLayer.on('click', (e) => { clickCode = e.layer.feature.properties.code; });
+    map.on('mousemove', (e) => {
       if (st.pin || touch) return;
-      const code = e.layer.feature.properties.code;
-      setHover(code); showTip(code, e.originalEvent.clientX, e.originalEvent.clientY);
+      const m = hitPt(e.containerPoint);
+      box.style.cursor = m || overCode ? 'pointer' : '';
+      if (m) { setHover(null); showPtTip(m, e.originalEvent.clientX, e.originalEvent.clientY); return; }
+      if (overCode) { setHover(overCode); showTip(overCode, e.originalEvent.clientX, e.originalEvent.clientY); return; }
+      setHover(null); tip.hidden = true;
     });
-    distLayer.on('mouseout', () => { if (st.pin) return; setHover(null); tip.hidden = true; });
-    distLayer.on('click', (e) => {
-      if (st.pin) { st.pin = false; tip.hidden = true; return; }
-      tip.hidden = true; select(e.layer.feature.properties.code);
-    });
-    ptGroup.on('mouseover mousemove', (e) => { if (st.pin || touch) return; setHover(null); showPtTip(e.layer, e.originalEvent.clientX, e.originalEvent.clientY); box.style.cursor = 'pointer'; });
-    ptGroup.on('mouseout', () => { box.style.cursor = ''; if (!st.pin) tip.hidden = true; });
-    ptGroup.on('click', (e) => {
+    map.on('mouseout', () => { if (st.pin) return; overCode = null; setHover(null); tip.hidden = true; box.style.cursor = ''; });
+    map.on('click', (e) => {
+      const code = clickCode; clickCode = null;
       // A tap or click on a dot shows its details and keeps them until the next tap.
-      st.pin = true; setHover(null); showPtTip(e.layer, e.originalEvent.clientX, e.originalEvent.clientY);
-      const tb = tip.getBoundingClientRect(), room = innerHeight - (matchMedia('(max-width: 720px)').matches ? 100 : 16);
-      if (tb.bottom > room) scrollBy({ top: tb.bottom - room, behavior: reduce ? 'auto' : 'smooth' });
+      const m = hitPt(e.containerPoint);
+      if (m) {
+        st.pin = true; setHover(null); showPtTip(m, e.originalEvent.clientX, e.originalEvent.clientY);
+        const tb = tip.getBoundingClientRect(), room = innerHeight - (matchMedia('(max-width: 720px)').matches ? 100 : 16);
+        if (tb.bottom > room) scrollBy({ top: tb.bottom - room, behavior: reduce ? 'auto' : 'smooth' });
+        return;
+      }
+      if (st.pin) { st.pin = false; tip.hidden = true; return; }
+      tip.hidden = true;
+      if (code) select(code);
     });
-    map.on('click', () => { if (st.pin) { st.pin = false; tip.hidden = true; } });
     map.on('movestart zoomstart', () => { if (!st.pin) tip.hidden = true; });
     // The mouse wheel scrolls the page until the map is clicked (or Ctrl / ⌘ is held), so the page does not get stuck.
     stage.addEventListener('wheel', (e) => {

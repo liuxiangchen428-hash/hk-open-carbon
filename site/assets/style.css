@@ -1979,8 +1979,12 @@ body:has(.drawer.open) .tabbar, body:has(.drawer.open) .ai, body:has(.drawer.ope
 .map-leaf { width: 100%; aspect-ratio: 1000 / 700; min-height: 420px; background: var(--map-sea); font: inherit; z-index: 0; }
 .map-leaf.leaflet-container { background: var(--map-sea); font: 13px/1.4 var(--sans); }
 @media (max-width: 720px) { .map-leaf { aspect-ratio: auto; height: min(68vh, 560px); min-height: 360px; } }
-.leaflet-overlay-pane path.dist { stroke: var(--map-line); stroke-width: 1px; stroke-linejoin: round; transition: fill .25s, fill-opacity .3s, stroke-width .15s; }
-.leaflet-overlay-pane path.dist.hover { stroke: var(--ink); stroke-width: 2px; }
+.leaflet-overlay-pane path.dist { stroke: var(--map-line); stroke-width: 1px; stroke-linejoin: round; transform-box: fill-box; transform-origin: center; transition: fill .25s, fill-opacity .3s, stroke-width .15s, transform .2s ease, filter .2s ease; }
+/* Hovered district lifts a little with a soft shadow. A keyframe animation (not only a transition)
+   so it still plays after Leaflet moves the shape to the front. */
+.leaflet-overlay-pane path.dist.hover { stroke: var(--ink); stroke-width: 2px; transform: translateY(-3px); filter: drop-shadow(0 6px 7px rgb(0 0 0 / .3)); }
+@media (prefers-reduced-motion: no-preference) { .leaflet-overlay-pane path.dist.hover { animation: dist-lift .22s ease-out; } }
+@keyframes dist-lift { from { transform: none; filter: drop-shadow(0 0 0 rgb(0 0 0 / 0)); } }
 .leaflet-overlay-pane path.dist.sel { stroke: var(--ink); stroke-width: 2.5px; }
 .tl-base, .tl-label { transition: filter .3s; }
 @media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .tl-base, :root:where(:not([data-theme="light"])) .tl-label { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.7); } }
