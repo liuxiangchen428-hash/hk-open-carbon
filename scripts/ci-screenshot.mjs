@@ -6,7 +6,7 @@
 //   <base64, wrapped at 76 characters>
 //   ===HKOC-SHOT-END <n>===
 //
-// Env: SHOTS — space-separated "path#hash@WIDTHxHEIGHT" (size optional; "@phone" for a phone).
+// Env: SHOTS — space-separated "path#hash@WIDTHxHEIGHT@dark" (size optional; "phone" for a phone; "@dark" for dark mode).
 
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -28,9 +28,9 @@ const browser = await chromium.launch();
 let n = 0;
 for (const s of shots) {
   n++;
-  const [page, size = '1366x900'] = s.split('@');
+  const [page, size = '1366x900', scheme = 'light'] = s.split('@');
   const meta = { n, page, size, failed_requests: [] };
-  const opts = size === 'phone' ? { ...devices['iPhone 13'] } : { viewport: { width: +size.split('x')[0], height: +size.split('x')[1] } };
+  const opts = { ...(size === 'phone' ? devices['iPhone 13'] : { viewport: { width: +size.split('x')[0], height: +size.split('x')[1] } }), colorScheme: scheme === 'dark' ? 'dark' : 'light' };
   const ctx = await browser.newContext(opts);
   const p = await ctx.newPage();
   p.on('requestfailed', (r) => meta.failed_requests.push(`${r.url().slice(0, 120)} ${r.failure()?.errorText ?? ''}`));
