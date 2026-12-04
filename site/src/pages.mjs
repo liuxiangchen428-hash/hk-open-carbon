@@ -372,7 +372,7 @@ const map = () => `
     </div>
     <div class="map-right">
       <label class="map-period"><span>${t('地區', 'District')}</span><select id="map-district"></select></label>
-      <label class="map-period" id="map-period-wrap" hidden><span id="map-period-label"></span><select id="map-period"></select></label>
+      <label class="map-period" id="map-period-wrap" hidden><span id="map-period-label"></span><select id="map-period"></select></label><button type="button" class="pill pill-sm map-play" id="map-play" aria-pressed="false"><span aria-hidden="true">▶</span> ${t('播放', 'Play')}</button>
       <div class="share-tools" id="map-share"><button type="button" class="pill pill-sm" data-copy-link>${t('複製連結', 'Copy link')}</button><button type="button" class="pill pill-sm" data-embed>${t('嵌入', 'Embed')} &lt;/&gt;</button><button type="button" class="pill pill-sm" data-save-chart>${t('下載圖片', 'Save image')} ↓</button></div>
     </div>
   </div>
@@ -383,6 +383,7 @@ const map = () => `
       <div class="map-top"><button type="button" class="map-back pill" id="map-back" hidden>← ${t('返回全港', 'All of Hong Kong')}</button>
         <div class="map-base" id="map-base" role="radiogroup" aria-label="底圖 · Base map"><button type="button" data-base="map" aria-pressed="true">${t('地圖', 'Map')}</button><button type="button" data-base="photo" aria-pressed="false">${t('航拍', 'Aerial')}</button></div></div>
       <div class="map-hint" id="map-hint" hidden></div>
+      <div class="map-when" id="map-when" aria-live="polite" hidden></div>
       <a class="map-credit" href="https://portal.csdi.gov.hk/csdi-webpage/doc/TNC" target="_blank" rel="noopener"><img src="https://api.hkmapservice.gov.hk/mapapi/landsdlogo.jpg" alt="" width="28" height="28" loading="lazy" referrerpolicy="no-referrer"><span>${t('地圖由地政總署提供', 'Map from Lands Department')}</span></a>
       <div class="map-tip" id="map-tip" hidden></div>
       <div class="map-legend" id="map-legend"></div>

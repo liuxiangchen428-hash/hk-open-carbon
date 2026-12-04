@@ -2018,3 +2018,11 @@ body:has(.drawer.open) .tabbar, body:has(.drawer.open) .ai, body:has(.drawer.ope
 .hr-share span { font-size: 12.5px; color: var(--muted); }
 .share-dlg { width: min(460px, calc(100vw - 32px)); }
 .share-img { display: block; width: 100%; height: auto; border-radius: 16px; margin: 12px 0 14px; box-shadow: var(--gshadow); background: #f5f7fa; }
+
+/* ---------- Carbon map: timeline playback ---------- */
+.map-play { gap: 6px; }
+.map-play span { font-size: 10px; letter-spacing: -1px; }
+.map-play[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.map-when { position: absolute; left: 50%; top: 14px; z-index: 1000; transform: translateX(-50%); padding: 6px 16px; border-radius: 999px; background: var(--glass-solid); border: 1px solid var(--edge); box-shadow: var(--gshadow); font: 800 20px var(--sans); font-variant-numeric: tabular-nums; color: var(--ink); pointer-events: none; white-space: nowrap; }
+.map-when[hidden] { display: none; }
+@media (max-width: 720px) { .map-when { top: 58px; font-size: 16px; } }

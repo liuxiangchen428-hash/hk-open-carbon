@@ -21,7 +21,7 @@
   if (!box || !LL) return;
   const KOWLOON = ['E', 'F', 'G', 'H', 'J'];
   const NT = ['K', 'L', 'M', 'N', 'P', 'Q', 'R', 'S'];
-  const st = { layer: 'supply', sel: null, hover: null, hkePeriod: null, solarMonth: null, factorYear: null, fac: new Set(['power']), pin: false, base: 'map', wheel: false };
+  const st = { layer: 'supply', sel: null, hover: null, hkePeriod: null, solarMonth: null, factorYear: null, fac: new Set(['power']), pin: false, base: 'map', wheel: false, supplyYear: null, playing: false };
   let M, F, G, byCode, full, FAC = null, ptsKey = '';
   let map, base, photo, labels, distLayer, homeBounds, ptGroup, ptRenderer;
   const distByCode = new Map(), labelByCode = new Map();
@@ -49,6 +49,7 @@
     // Link state: #layer=hke&d=B&p=2025-H2&m=2026-09&fac=power,ev&base=photo
     const hp = new URLSearchParams(location.hash.slice(1));
     if (['supply', 'hke', 'solar'].includes(hp.get('layer'))) st.layer = hp.get('layer');
+    if (supplyYears().includes(+hp.get('y')) && +hp.get('y') !== supplyYears().at(-1)) st.supplyYear = +hp.get('y');
     if (periods.includes(hp.get('p'))) st.hkePeriod = hp.get('p');
     if (M.clpRe.some((r) => r.month === hp.get('m'))) st.solarMonth = hp.get('m');
     if (hp.has('fac')) st.fac = new Set(hp.get('fac').split(',').filter((k) => FCOL[k]));
@@ -57,6 +58,7 @@
     bind();
     render();
     if (byCode.has(hp.get('d'))) select(hp.get('d'), true);
+    else if (st.layer === 'hke') map.fitBounds(['A', 'B', 'C', 'D'].reduce((bb, c) => bb.extend(distByCode.get(c).getBounds()), LL.latLngBounds([])), { padding: [24, 24], animate: false });
     new MutationObserver((ms) => { if (ms.some((x) => x.attributeName === 'data-lang')) { labels.setUrl(labelUrl()); } ptsKey = ''; render(); }).observe(html, { attributes: true, attributeFilter: ['data-lang', 'data-theme'] });
     matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { ptsKey = ''; render(); });
     new ResizeObserver(() => map.invalidateSize()).observe(box);
@@ -69,7 +71,12 @@
   const SUP = { clp: ['中電', 'CLP'], hke: ['港燈', 'HK Electric'] };
   const regionOf = (code) => (KOWLOON.includes(code) ? 'kowloon' : NT.includes(code) ? 'nt' : null);
   const REGION = { kowloon: ['九龍', 'Kowloon'], nt: ['新界', 'New Territories'] };
-  const latestFactor = (sup) => F[sup]?.at(-1);
+  // The factor shown for a supplier: the chosen year on the supply layer, otherwise the latest.
+  const latestFactor = (sup) => (st.supplyYear && F[sup]?.find((f) => f.year === st.supplyYear)) || F[sup]?.at(-1);
+  // Periods each layer can step through (oldest first): years with both suppliers, half-years, months.
+  const supplyYears = () => (F.clp || []).map((f) => f.year).filter((y) => F.hke?.some((h) => h.year === y));
+  const hkePeriods = () => [...new Set(M.hke.map((r) => `${r.year}-${r.half}`))].sort();
+  const solarMonths = () => [...new Set(M.clpRe.map((r) => r.month))].sort();
   const hkeRow = (code, period) => M.hke.find((r) => `${r.year}-${r.half}` === period && r.district === code);
   const solarRow = (region, month) => M.clpRe.find((r) => r.month === month && r.region === region);
   const periodName = (p) => { const [y, h] = p.split('-'); return L(`${y} 年${h === 'H1' ? '上半年' : '下半年'}`, `${h === 'H1' ? 'Jan–Jun' : 'Jul–Dec'} ${y}`); };
@@ -179,14 +186,16 @@
   const ramp = (name, t) => `color-mix(in oklab, var(--${name}-hi) ${Math.round(Math.max(0, Math.min(1, t)) * 100)}%, var(--${name}-lo))`;
   function fillFor(code) {
     if (st.layer === 'supply') {
-      // Colour by the latest emission factor per kWh: lighter = cleaner.
-      const c = latestFactor('clp').value, h = latestFactor('hke').value;
-      const v = supplierOf(code) === 'hke' ? h : c;
-      return ramp('ember', 0.12 + 0.88 * (v - 0.3) / (Math.max(c, h) - 0.3));
+      // Colour by the emission factor per kWh in the chosen year: lighter = cleaner. One scale for all
+      // years (2014 on), so colours can be compared from year to year.
+      const v = latestFactor(supplierOf(code) === 'hke' ? 'hke' : 'clp').value;
+      const top = Math.max(...[...F.clp, ...F.hke].filter((f) => f.year >= supplyYears()[0]).map((f) => f.value));
+      return ramp('ember', 0.12 + 0.88 * (v - 0.3) / (top - 0.3));
     }
     if (st.layer === 'hke') {
       if (supplierOf(code) !== 'hke') return 'var(--map-off)';
-      const rows = M.districts.filter((d) => supplierOf(d.code) === 'hke').map((d) => hkeRow(d.code, st.hkePeriod)?.consumption_gwh ?? 0);
+      // One scale across every half-year, so changes over time show as changes in colour.
+      const rows = M.hke.filter((x) => ['A', 'B', 'C', 'D'].includes(x.district)).map((x) => x.consumption_gwh);
       const r = hkeRow(code, st.hkePeriod);
       if (!r) return 'var(--map-off)';
       const t = (r.consumption_gwh - Math.min(...rows)) / ((Math.max(...rows) - Math.min(...rows)) || 1);
@@ -194,7 +203,7 @@
     }
     const reg = regionOf(code);
     if (!reg) return 'var(--map-off)';
-    const vals = ['kowloon', 'nt'].map((g) => solarRow(g, st.solarMonth)?.solar_wind_kwh ?? 0);
+    const vals = M.clpRe.map((x) => x.solar_wind_kwh ?? 0); // one scale across all months
     const r = solarRow(reg, st.solarMonth);
     const t = r ? r.solar_wind_kwh / (Math.max(...vals) || 1) : 0;
     return ramp('sun', 0.2 + t * 0.8);
@@ -209,6 +218,7 @@
   const syncHash = () => {
     const p = new URLSearchParams({ layer: st.layer });
     if (st.sel) p.set('d', st.sel);
+    if (st.layer === 'supply' && st.supplyYear) p.set('y', st.supplyYear);
     if (st.layer === 'hke') p.set('p', st.hkePeriod);
     if (st.layer === 'solar') p.set('m', st.solarMonth);
     if ([...st.fac].join(',') !== 'power') p.set('fac', [...st.fac].join(','));
@@ -220,10 +230,13 @@
     // layer buttons and period selector
     $$('#map-layer button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.layer === st.layer)));
     const wrap = $('#map-period-wrap'), sel = $('#map-period');
-    if (st.layer === 'supply') wrap.hidden = true;
-    else {
-      wrap.hidden = false;
-      if (st.layer === 'hke') {
+    wrap.hidden = false;
+    {
+      if (st.layer === 'supply') {
+        const ys = supplyYears().slice().reverse(), cur = st.supplyYear || ys[0];
+        $('#map-period-label').textContent = L('年份', 'Year');
+        sel.innerHTML = ys.map((y) => `<option value="${y}"${y === cur ? ' selected' : ''}>${y}</option>`).join('');
+      } else if (st.layer === 'hke') {
         const ps = [...new Set(M.hke.map((r) => `${r.year}-${r.half}`))].sort().reverse();
         $('#map-period-label').textContent = L('時期', 'Period');
         sel.innerHTML = ps.map((p) => `<option value="${p}"${p === st.hkePeriod ? ' selected' : ''}>${esc(periodName(p))}</option>`).join('');
@@ -238,6 +251,7 @@
     renderChips();
     renderDistricts();
     $$('#map-base button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.base === st.base)));
+    renderPlay();
     renderLegend();
     renderPanel();
     renderNotes();
@@ -484,7 +498,7 @@
       return out;
     }
     const d = byCode.get(st.sel), sup = supplierOf(st.sel), series = F[sup] || [];
-    const fy = series.find((x) => x.year === st.factorYear) || series.at(-1);
+    const fy = series.find((x) => x.year === st.factorYear) || series.find((x) => x.year === st.supplyYear) || series.at(-1);
     out.push(kicker(L('地區', 'District')));
     out.push(title(L(d.zh, d.en), L(`${d.en} · 人口 ${num(d.population)} · 住戶 ${num(d.households)}（2021 年普查）`, `Population ${num(d.population)} · households ${num(d.households)} (2021 Census)`)));
     out.push(gap(6), big(L(`${SUP[sup][0]}供電 · 每度電排放`, `${SUP[sup][1]} · emissions per kWh`), fy.text, `${kwh} · ${fy.year}`), yrBars(series, fy.year));
@@ -525,7 +539,7 @@
     if (!st.sel) { el.innerHTML = overview(); return; }
     const d = byCode.get(st.sel), sup = supplierOf(st.sel);
     const series = F[sup] || [];
-    const fy = series.find((x) => x.year === st.factorYear) || series.at(-1);
+    const fy = series.find((x) => x.year === st.factorYear) || series.find((x) => x.year === st.supplyYear) || series.at(-1);
     let out = `<p class="mp-k">${esc(L('地區', 'District'))}</p><h2>${esc(L(d.zh, d.en))}</h2><p class="mp-en">${esc(L(d.en, d.zh))}</p>
       <dl class="mp-facts"><div><dt>${esc(L('人口', 'Population'))}</dt><dd>${esc(num(d.population))}</dd></div><div><dt>${esc(L('住戶', 'Households'))}</dt><dd>${esc(num(d.households))}</dd></div></dl>
       <p class="mp-src">${esc(L('2021 年人口普查', '2021 Population Census'))}</p>
@@ -608,6 +622,44 @@
       <a href="sources.html#registry">${esc(L('全部來源', 'All sources'))} →</a></p>
       <p>${M.facilities?.status !== 'reviewed' ? `<span class="status draft">${esc(L('草稿', 'Draft'))}</span> ` : ''}${esc(L(`設施：環保署、渠務署、水務署、機電署經空間數據共享平台（CSDI）公開的數據、地政總署 iGeoCom 及政府地址查詢服務（${M.facilities?.read_on ?? ''} 讀取）。只顯示位置及原文資料，不推算設施排放。`, `Facilities: open data from EPD, DSD, WSD and EMSD on the Common Spatial Data Infrastructure (CSDI), the Lands Department iGeoCom and the government Address Lookup Service (read ${M.facilities?.read_on ?? ''}). Positions and published details only; no facility emissions are estimated.`))} ${esc(L('個別原文坐標與地址不符，照錄。', 'A few source coordinates do not match their addresses; copied as published.'))}</p>
       <p class="map-dl">${esc(L('下載數據：', 'Download data:'))} <a href="api/v1/hke-district-consumption.csv" download>${esc(L('港燈分區用電 CSV', 'HK Electric by district (CSV)'))}</a> · <a href="api/v1/clp-renewables-by-region.csv" download>${esc(L('中電自家太陽能 CSV', 'CLP customer solar (CSV)'))}</a> · <a href="api/v1/facilities.csv" download>${esc(L('設施 CSV', 'Facilities (CSV)'))}</a></p>`;
+  }
+
+  /* ---------- timeline playback ---------- */
+  const periodsOf = () => (st.layer === 'supply' ? supplyYears().map(String) : st.layer === 'hke' ? hkePeriods() : solarMonths());
+  const currentPeriod = () => (st.layer === 'supply' ? String(st.supplyYear || supplyYears().at(-1)) : st.layer === 'hke' ? st.hkePeriod : st.solarMonth);
+  const periodLabel = (p) => (st.layer === 'supply' ? L(`${p} 年`, p) : st.layer === 'hke' ? periodName(p) : monthName(p));
+  function setPeriod(p) {
+    if (st.layer === 'supply') st.supplyYear = +p === supplyYears().at(-1) ? null : +p;
+    else if (st.layer === 'hke') st.hkePeriod = p;
+    else st.solarMonth = p;
+  }
+  let playT = 0;
+  function startPlay() {
+    const ps = periodsOf();
+    let i = ps.indexOf(currentPeriod());
+    if (i < 0 || i >= ps.length - 1) i = -1; // at the end: start again from the beginning
+    st.playing = true; renderPlay();
+    const stepMs = st.layer === 'solar' ? 380 : st.layer === 'hke' ? 650 : 800;
+    const tick = () => {
+      i++;
+      setPeriod(ps[i]); render();
+      const w = $('#map-when'); w.textContent = periodLabel(ps[i]); w.hidden = false;
+      if (i >= ps.length - 1) { playT = setTimeout(() => stopPlay(), 900); return; }
+      playT = setTimeout(tick, stepMs);
+    };
+    tick();
+  }
+  function stopPlay() {
+    clearTimeout(playT);
+    if (!st.playing) return;
+    st.playing = false; renderPlay();
+    $('#map-when').hidden = true;
+  }
+  function renderPlay() {
+    const b = $('#map-play');
+    b.setAttribute('aria-pressed', String(st.playing));
+    b.innerHTML = st.playing ? `<span aria-hidden="true">❚❚</span> ${esc(L('暫停', 'Pause'))}` : `<span aria-hidden="true">▶</span> ${esc(L('播放', 'Play'))}`;
+    b.title = L(`按時間順序播放（${periodsOf().length} 個時期）`, `Play through time (${periodsOf().length} periods)`);
   }
 
   /* ---------- events ---------- */
@@ -726,8 +778,18 @@
     });
     $('#map-more').addEventListener('click', () => $('#map-panel').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }));
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && st.sel) select(null); });
-    $('#map-layer').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { st.layer = b.dataset.layer; render(); } });
-    $('#map-period').addEventListener('change', (e) => { if (st.layer === 'hke') st.hkePeriod = e.target.value; else st.solarMonth = e.target.value; render(); });
+    $('#map-layer').addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b || b.dataset.layer === st.layer) return;
+      stopPlay(); st.layer = b.dataset.layer; render();
+      // With no district chosen, frame what the layer is about: Hong Kong Island for HK Electric, all of Hong Kong otherwise.
+      if (!st.sel) {
+        const island = ['A', 'B', 'C', 'D'].reduce((bb, c) => bb.extend(distByCode.get(c).getBounds()), LL.latLngBounds([]));
+        const target = st.layer === 'hke' ? island : homeBounds;
+        if (reduce) map.fitBounds(target, { padding: [24, 24] }); else map.flyToBounds(target, { padding: [24, 24], duration: 0.8 });
+      }
+    });
+    $('#map-period').addEventListener('change', (e) => { stopPlay(); setPeriod(e.target.value); render(); });
+    $('#map-play').addEventListener('click', () => (st.playing ? stopPlay() : startPlay()));
     $('#map-panel').addEventListener('click', (e) => {
       const fy = e.target.closest('[data-fy]'); if (fy) { st.factorYear = +fy.dataset.fy; renderPanel(); return; }
       const hp = e.target.closest('[data-hp]'); if (hp) { st.hkePeriod = hp.dataset.hp; render(); return; }
