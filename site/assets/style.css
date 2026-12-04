@@ -645,8 +645,8 @@ button.group-head { width: 100%; background: none; border-width: 0 0 1px; border
 .hr-bar .v { font-family: var(--mono); font-weight: 600; color: var(--band-ink); text-align: right; }
 .hr-bar .v small { font-weight: 400; color: var(--band-muted); }
 .hr-bar .p { font-family: var(--mono); color: var(--band-muted); text-align: right; font-size: 12px; }
-.hr-bar .t, .cmp-row .t { grid-column: 1 / -1; height: 6px; border-radius: 4px; background: var(--band-line); overflow: hidden; }
-.hr-bar .t span, .cmp-row .t span { display: block; height: 100%; border-radius: 4px; background: var(--band-accent); transition: width .35s cubic-bezier(.3,.7,.2,1); }
+.hr-bar > .t, .cmp-row > .t { grid-column: 1 / -1; height: 6px; border-radius: 4px; background: var(--band-line); overflow: hidden; }
+.hr-bar > .t span, .cmp-row > .t span { display: block; height: 100%; border-radius: 4px; background: var(--band-accent); transition: width .35s cubic-bezier(.3,.7,.2,1); }
 .hr-cmp { border-top: 1px solid var(--band-line); padding-top: 18px; display: flex; flex-direction: column; gap: 12px; margin-top: auto; }
 .hr-cmp-t { margin: 0; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--band-muted); }
 .cmp-row { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; font-size: 13px; color: var(--band-muted); }
@@ -1088,8 +1088,8 @@ a:hover { color: var(--accent-ink); }
 .hr-bar .n, .hr-bar .v, .cmp-row b { color: var(--ink); font-family: var(--sans); }
 .hr-bar .v { font-weight: 800; }
 .hr-bar .p { font-family: var(--sans); }
-.hr-bar .t, .cmp-row .t { border-radius: 0; height: 8px; background: var(--line); }
-.hr-bar .t span, .cmp-row .t span { border-radius: 0; background: var(--ink); }
+.hr-bar > .t, .cmp-row > .t { border-radius: 0; height: 8px; background: var(--line); }
+.hr-bar > .t span, .cmp-row > .t span { border-radius: 0; background: var(--ink); }
 .hr-bar.elec .t span { background: var(--c-elec); } .hr-bar.gas .t span { background: var(--c-gas); }
 .hr-bar.water .t span { background: var(--c-water); } .hr-bar.move .t span { background: var(--c-move); }
 .hr-cmp { border-top: 2px solid var(--rule); }
@@ -2012,3 +2012,9 @@ body:has(.drawer.open) .tabbar, body:has(.drawer.open) .ai, body:has(.drawer.ope
 @media (max-width: 900px) { .map-stage .map-legend { max-width: none; } }
 @media (max-width: 720px) { .map-credit span { display: none; } .map-credit { padding: 3px; } }
 .map-top .map-back { background: var(--glass-solid); border: 1px solid var(--edge); box-shadow: var(--gshadow); color: var(--ink); }
+
+/* ---------- Household calculator: share image ---------- */
+.hr-share { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 16px 0 4px; }
+.hr-share span { font-size: 12.5px; color: var(--muted); }
+.share-dlg { width: min(460px, calc(100vw - 32px)); }
+.share-img { display: block; width: 100%; height: auto; border-radius: 16px; margin: 12px 0 14px; box-shadow: var(--gshadow); background: #f5f7fa; }

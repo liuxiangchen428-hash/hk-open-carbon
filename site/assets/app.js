@@ -1324,7 +1324,8 @@
             <span class="v">${esc(kgFmt(l.kg))} <small>kg</small></span>
             <span class="p">${total ? ((l.kg / total) * 100).toFixed(0) : 0}%</span>
             <span class="t"><span style="width:${((l.kg / max) * 100).toFixed(1)}%"></span></span></div>`).join('')}
-        </div>`}
+        </div>
+        <div class="hr-share"><button type="button" class="pill pill-solid" data-share-card>${esc(L('生成分享圖片', 'Make a share image'))} ↗</button><span>${esc(L('圖片只有結果，不含你填的用量。', 'The image shows results only, not the usage you entered.'))}</span></div>`}
         ${hkLatest ? `
         <div class="hr-cmp">
           <p class="hr-cmp-t">${esc(L('每人每年，公噸', 'Per person per year, tonnes'))}</p>
@@ -1338,6 +1339,98 @@
       roll($('#hh-result'), '.hr-total b', { dur: 450 });
       roll(bar, 'b', { dur: 450 });
     }
+
+    /* ---------- share card: a 1080 × 1350 image of the result (totals only, no inputs) ---------- */
+    const CARD_GROUPS = [['e', ['用電', 'Electricity'], '#ff3b30'], ['g', ['煤氣', 'Town gas'], '#0a84ff'], ['w', ['食水及污水', 'Water and sewage'], '#ff9f0a'], ['t', ['交通', 'Transport'], '#34c759']];
+    async function makeCard() {
+      const ls = lines(), total = ls.reduce((a, l) => a + l.kg, 0);
+      const people = Math.max(1, Math.round(num(st.people)) || 1), per = total / people;
+      const tree = DATA.factors.find((x) => x.id === 'hk.land.trees.removal.emsd2010' && x.status === 'reviewed');
+      const W = 1080, H = 1350, P = 84;
+      const cv = Object.assign(document.createElement('canvas'), { width: W, height: H });
+      const c = cv.getContext('2d');
+      const font = getComputedStyle(document.body).fontFamily;
+      const INK = '#1d1d1f', MUTED = '#6e6e73', LINE = 'rgba(0,0,0,.08)';
+      const T = (t, x, y, size, { w = 400, col = INK, align = 'left', max } = {}) => { c.font = `${w} ${size}px ${font}`; c.fillStyle = col; c.textAlign = align; c.fillText(t, x, y, max); c.textAlign = 'left'; return c.measureText(t).width; };
+      const rr = (x, y, w, h, r) => { c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, r) : c.rect(x, y, w, h); };
+      // Background: soft light with two coloured glows, like the site.
+      c.fillStyle = '#f5f7fa'; c.fillRect(0, 0, W, H);
+      for (const [x, y, r, col] of [[W * 0.9, 120, 520, 'rgba(52,199,89,.20)'], [80, H * 0.62, 560, 'rgba(10,132,255,.16)'], [W * 0.75, H - 80, 420, 'rgba(255,159,10,.14)']]) {
+        const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, col); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+      }
+      // Header: logo and name.
+      try { const logo = new Image(); logo.src = 'assets/favicon.svg'; await logo.decode(); c.drawImage(logo, P, 72, 64, 64); } catch {}
+      T(L('香港開源碳核算平台', 'HK Open Carbon Platform'), P + 84, 114, 30, { w: 700 });
+      // Total.
+      T(L('我家一年的碳足跡', 'My household’s carbon footprint, one year'), P, 250, 40, { w: 600, col: MUTED });
+      const big = tFmt(total);
+      const bw = T(big, P, 440, 210, { w: 800 });
+      T(L('公噸', 'tonnes'), P + bw + 24, 380, 44, { w: 700 });
+      T('CO₂e', P + bw + 24, 436, 38, { w: 500, col: MUTED });
+      T(L(`每人 ${tFmt(per)} 公噸 · ${people} 人`, `${tFmt(per)} t per person · ${people} ${people === 1 ? 'person' : 'people'}`), P, 510, 34, { w: 500, col: MUTED });
+      // Trees.
+      let y = 560;
+      if (tree) {
+        const n = total / tree.value, shown = n < 1 ? L('不足 1', 'under 1') : Math.round(n).toLocaleString('en-US');
+        c.fillStyle = 'rgba(52,199,89,.14)'; rr(P, y, W - P * 2, 104, 28); c.fill();
+        c.save(); c.translate(P + 30, y + 26); c.scale(2.2, 2.2); c.strokeStyle = '#248a3d'; c.lineWidth = 1.6; c.lineJoin = 'round'; c.lineCap = 'round';
+        c.stroke(new Path2D('M12 2.5c-3 0-5.2 2.4-5.2 5.1-1.6.6-2.8 2.2-2.8 4 0 2.4 2 4.3 4.4 4.3h7.2c2.4 0 4.4-1.9 4.4-4.3 0-1.8-1.2-3.4-2.8-4 0-2.7-2.2-5.1-5.2-5.1z')); c.stroke(new Path2D('M12 10v11.5M12 15l-2.6-2.2M12 13.2l2.4-2')); c.restore();
+        T(L(`約等於 ${shown} 棵樹一年吸收的二氧化碳`, `About what ${shown} trees absorb in a year`), P + 110, y + 64, 36, { w: 700, col: '#1e6b33', max: W - P * 2 - 130 });
+        y += 150;
+      }
+      // Breakdown: one stacked bar and four rows.
+      const groups = CARD_GROUPS.map(([k, name, col]) => ({ name, col, kg: ls.filter((l) => l.group === k).reduce((a, l) => a + l.kg, 0) })).filter((g) => g.kg > 0);
+      T(L('來自哪裏', 'Where it comes from'), P, y + 10, 30, { w: 700, col: MUTED });
+      y += 40;
+      let x = P; const BW = W - P * 2;
+      c.save(); rr(P, y, BW, 40, 20); c.clip();
+      for (const g of groups) { const w = (g.kg / total) * BW; c.fillStyle = g.col; c.fillRect(x, y, w + 1, 40); x += w; }
+      c.restore();
+      y += 92;
+      for (const g of groups) {
+        c.fillStyle = g.col; rr(P, y - 26, 28, 28, 8); c.fill();
+        T(L(...g.name), P + 48, y, 36, { w: 600 });
+        T(`${Math.round((g.kg / total) * 100)}%`, W - P, y, 36, { w: 800, align: 'right' });
+        T(L(`${kgFmt(g.kg)} 千克`, `${kgFmt(g.kg)} kg`), W - P - 120, y, 30, { col: MUTED, align: 'right' });
+        c.fillStyle = LINE; c.fillRect(P, y + 24, BW, 2);
+        y += 64;
+      }
+      // Hong Kong average, with the scope caveat.
+      if (hkLatest) {
+        y += 4;
+        T(L(`全港人均 ${hkLatest.per_capita.toFixed(2)} 公噸（${hkLatest.year} 年，所有本地排放，範圍不同，只作參考）`, `Hong Kong average ${hkLatest.per_capita.toFixed(2)} t per person (${hkLatest.year}, all local emissions — a rough reference)`), P, y, 26, { col: MUTED, max: BW });
+      }
+      // Footer: invitation and source.
+      c.fillStyle = INK; rr(P, H - 206, BW, 116, 28); c.fill();
+      T(L('你家又排多少？', 'What about your home?'), P + 36, H - 148, 36, { w: 800, col: '#fff' });
+      T('liuxiangchen428-hash.github.io/hk-open-carbon', P + 36, H - 110, 24, { col: 'rgba(255,255,255,.75)' });
+      T(L('→ 免費計算', '→ Free calculator'), W - P - 36, H - 136, 30, { w: 700, col: '#7ee08f', align: 'right' });
+      const yr = [...new Set(ls.filter((l) => l.kg > 0 && !l.fixed).map((l) => l.f.year))].sort();
+      T(L(`只計已填項目；系數來自電力公司、煤氣公司及政府公佈的數字${yr.length ? `（${yr[0]}${yr.length > 1 ? `–${yr.at(-1)}` : ''} 年）` : ''}。數據 CC BY 4.0`, `Items entered only; factors published by the power and gas companies and the government${yr.length ? ` (${yr[0]}${yr.length > 1 ? `–${yr.at(-1)}` : ''})` : ''}. Data CC BY 4.0`), P, H - 48, 22, { col: MUTED, max: BW });
+      return new Promise((res) => cv.toBlob((b) => res(b), 'image/png'));
+    }
+    async function openShare() {
+      const blob = await makeCard();
+      const file = new File([blob], 'hk-carbon-footprint.png', { type: 'image/png' });
+      const url = URL.createObjectURL(blob);
+      let dlg = $('#share-dlg');
+      if (!dlg) {
+        dlg = Object.assign(document.createElement('dialog'), { id: 'share-dlg', className: 'embed-dlg share-dlg' });
+        document.body.append(dlg);
+        dlg.addEventListener('click', (e) => { if (e.target === dlg || e.target.closest('[data-close]')) dlg.close(); });
+        dlg.addEventListener('close', () => URL.revokeObjectURL(dlg.dataset.url || ''));
+      }
+      dlg.dataset.url = url;
+      const canShare = !!navigator.canShare?.({ files: [file] });
+      dlg.innerHTML = `<div class="embed-box">
+        <div class="embed-top"><h2>${esc(L('分享我的碳足跡', 'Share my footprint'))}</h2><button type="button" class="embed-x" data-close aria-label="${esc(L('關閉', 'Close'))}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg></button></div>
+        <img class="share-img" src="${url}" alt="${esc(L('碳足跡分享圖片預覽', 'Preview of the share image'))}">
+        <div class="embed-row">${canShare ? `<button type="button" class="pill pill-solid" data-share-go>${esc(L('分享', 'Share'))} ↗</button>` : ''}<a class="pill${canShare ? '' : ' pill-solid'}" href="${url}" download="hk-carbon-footprint.png">${esc(L('下載圖片', 'Save image'))} ↓</a></div>
+        <p class="muted">${esc(L('圖片在你的瀏覽器裏生成，不會上傳。', 'The image is made in your browser and not uploaded anywhere.'))}</p></div>`;
+      $('[data-share-go]', dlg)?.addEventListener('click', () => navigator.share({ files: [file], title: L('我家的碳足跡', 'My household carbon footprint'), text: L('用香港開源碳核算平台計算：', 'Worked out with the HK Open Carbon Platform: ') + new URL('calculator.html', location.href).href }).catch(() => {}));
+      dlg.showModal();
+    }
+    $('#hh-result').addEventListener('click', (e) => { if (e.target.closest('[data-share-card]')) openShare(); });
 
     // Household electricity next to CLP's published mean per residential customer (last four quarters).
     function elecCmp() {
