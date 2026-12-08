@@ -302,7 +302,7 @@
   /* ---------- tooltip ---------- */
   function tipHtml(code) {
     const d = byCode.get(code), sup = supplierOf(code), f = latestFactor(sup);
-    const head = `<b>${esc(d.zh)}</b><small>${esc(d.en)}</small>`;
+    const head = `<b>${esc(L(d.zh, d.en))}</b><small>${esc(L(d.en, d.zh))}</small>`;
     if (st.layer === 'supply') return `${head}<p>${esc(L(`${SUP[sup][0]}供電`, `${SUP[sup][1]} supply area`))}${code === 'T' ? esc(L('（南丫島由港燈供電）', ' (Lamma: HK Electric)')) : ''}</p><p class="big">${esc(f.text)} <span>kg CO₂e / ${esc(L('度', 'kWh'))} · ${f.year}</span></p>`;
     if (st.layer === 'hke') {
       const r = hkeRow(code, st.hkePeriod);

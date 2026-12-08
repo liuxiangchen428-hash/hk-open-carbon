@@ -1,0 +1,50 @@
+name: video
+run-name: "video [${{ inputs.token }}]"
+
+# Records a short demo video of the website on GitHub's machines (which can load
+# the Lands Department map tiles), adds a text-to-speech voice-over and prints
+# the MP4 into this run's log as base64, so a working session without that
+# network access can fetch it (scripts/fetch-video.mjs reads the log, then
+# deletes it). Nothing is committed and no file is stored.
+
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: 'Voice-over text as JSON: {"household": "...", "business": "...", "map": "..."}'
+        required: true
+      voice:
+        description: "Text-to-speech voice (Microsoft Edge neural voices), e.g. en-US-AndrewNeural"
+        required: false
+        default: "en-US-AndrewNeural"
+      token:
+        description: "Run label used by scripts/fetch-video.mjs to find this run"
+        required: false
+        default: "manual"
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run site
+      - name: Install browser, ffmpeg and text-to-speech
+        run: |
+          npm install --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium > /dev/null
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+          python3 -m pip install --quiet edge-tts
+      - name: Record
+        env:
+          SCRIPT: ${{ inputs.script }}
+          VOICE: ${{ inputs.voice }}
+        run: node scripts/ci-video.mjs
