@@ -38,7 +38,7 @@ for (let i = 0; i < 12; i++) {
   if (raw.includes('===HKOC-VIDEO-END===') || run.conclusion !== 'success') break;
   await sleep(15_000);
 }
-const lines = raw.split('\n').map((l) => l.replace(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z ?/, ''));
+const lines = raw.split('\n').map((l) => l.replace(/^\uFEFF?\d{4}-\d{2}-\d{2}T[\d:.]+Z ?/, ''));
 const a = lines.findIndex((l) => l.startsWith('===HKOC-VIDEO=== ')), b = lines.indexOf('===HKOC-VIDEO-END===');
 if (a < 0 || b < 0) {
   console.error('No video in the log. Last lines:\n' + lines.filter((l) => l.trim()).slice(-40).join('\n'));

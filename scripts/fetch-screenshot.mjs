@@ -44,7 +44,7 @@ for (let i = 0; i < 12; i++) {
   if ((raw.match(/===HKOC-SHOT-END \d+===/g) ?? []).length >= shots.length) break;
   await sleep(15_000);
 }
-const lines = raw.split('\n').map((l) => l.replace(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z ?/, ''));
+const lines = raw.split('\n').map((l) => l.replace(/^\uFEFF?\d{4}-\d{2}-\d{2}T[\d:.]+Z ?/, ''));
 mkdirSync(outDir, { recursive: true });
 let cur = null, buf = [];
 const saved = [];

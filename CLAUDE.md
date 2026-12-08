@@ -83,6 +83,8 @@ python3 scripts/make-font-subset.py <字型資料夾>  # 網站加了新字後�
 node scripts/make-facility-map.mjs  # 由 .cache/sources/ 的 CSDI 數據生成地圖設施點（先用 fetch-source 下載 8 個來源）
 node scripts/fetch-screenshot.mjs [--ref 分支] 'map.html#d=L@1366x900@dark' 'map.html@phone'
                            # 在 GitHub 機器上截圖（可載入地政總署底圖），存到 .cache/shots/
+node scripts/fetch-video.mjs <配音.json> [--voice en-US-AndrewNeural]
+                           # 在 GitHub 機器上錄製介紹影片（英文網站、隱藏平台名稱、語音合成配音），存到 .cache/video/demo.mp4
 node scripts/fetch-source.mjs <src-id> [--pages 10-25] [--archive] [--url <網址>] [--grep <關鍵詞>]
                            # 經 GitHub Actions 取得原始文件文字，存到 .cache/sources/
 ```
