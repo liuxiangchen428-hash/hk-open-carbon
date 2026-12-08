@@ -78,7 +78,7 @@ async function handle(request, env) {
     let lastErr = '';
     for (const model of models) {
       try {
-        const out = await env.AI.run(model, { messages, max_tokens: 700, temperature: 0.2 });
+        const out = await env.AI.run(model, { messages, max_tokens: 1200, temperature: 0.4 });
         const answer = cleanAnswer(out?.response ?? out?.result?.response ?? (typeof out === 'string' ? out : ''));
         if (answer) return json({ answer, factors: factors.map((f) => f.id), model }, 200, headers);
         lastErr = 'empty answer';

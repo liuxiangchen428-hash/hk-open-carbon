@@ -1711,7 +1711,7 @@
           <textarea id="ai-in" rows="2" maxlength="600" required></textarea>
           <button type="submit" class="ai-send"><span class="l-zh">發送</span><span class="l-en">Send</span></button>
         </form>
-        <p class="ai-note"><span class="l-zh">AI 回答可能出錯，請核對所引系數；請勿輸入個人資料。</span><span class="l-en">AI answers can be wrong; check the cited factors. Do not enter personal data.</span></p>
+        <p class="ai-note"><span class="l-zh">AI 回答可能出錯。附系數編號的數字來自本平台；標明「一般資料」的部分是模型自身知識，未經核實。請勿輸入個人資料。</span><span class="l-en">AI answers can be wrong. Numbers with a factor id come from this platform; parts marked “general information” come from the model’s own knowledge and are not verified. Do not enter personal data.</span></p>
       </section>`;
     document.body.append(box);
     const fab = $('.ai-fab', box), panel = $('#ai-panel', box), log = $('#ai-log', box), form = $('#ai-form', box), input = $('#ai-in', box);

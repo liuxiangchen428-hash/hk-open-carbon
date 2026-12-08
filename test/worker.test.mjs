@@ -34,7 +34,8 @@ test('pickFactors follows topic, region and year; skips non-reviewed', () => {
 test('systemPrompt lists the factors with ids', () => {
   const p = systemPrompt({ lang: 'zh', factors: factors.slice(0, 1), inventory: [] });
   assert.match(p, /\[hk\.energy\.electricity\.clp\.2024\]/);
-  assert.match(p, /Never invent a number/);
+  assert.match(p, /not reviewed platform data/);
+  assert.match(p, /never attach a platform factor id/);
 });
 
 test('cleanAnswer drops reasoning blocks', () => {
