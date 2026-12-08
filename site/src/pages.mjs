@@ -429,6 +429,13 @@ const business = () => `
       <label class="bf"><span>${t('火水（公升）', 'Kerosene (litres)')}</span><input data-k="st-kerosene" type="number" min="0" step="any" inputmode="decimal"></label>
     </section>
 
+    <section class="biz-sec" role="group" aria-labelledby="bz-ev" style="--c:var(--c-gas)">
+      <h3 class="biz-legend" id="bz-ev">${t('範圍 2 · 電動車充電', 'Scope 2 · Electric vehicle charging')}</h3>
+      <label class="bf"><span>${t('中電供電區充電（度 / kWh）', 'Charging, CLP area (kWh)')}</span><input data-k="ev-clp" type="number" min="0" step="any" inputmode="decimal"></label>
+      <label class="bf"><span>${t('港燈供電區充電（度 / kWh）', 'Charging, HK Electric area (kWh)')}</span><input data-k="ev-hke" type="number" min="0" step="any" inputmode="decimal"></label>
+      <p class="bf-note">${t('機構電動車全年充電的用電量（充電器或充電記錄上的度數）× 該供電區當年每度電排放。只填未計入上面電費單的部分（例如公共充電站、獨立電錶），避免重複計算。電動車行駛時沒有直接排放，所以不計範圍 1。', 'Company electric vehicles: the electricity charged in the year (kWh from the charger or charging records) × the supply area’s factor for that year. Enter only charging not already on the electricity bills above (e.g. public chargers or a separate meter) so it is not counted twice. Electric vehicles have no exhaust emissions, so nothing goes in scope 1.')}</p>
+    </section>
+
     <section class="biz-sec" role="group" aria-labelledby="bz-s3" style="--c:var(--c-move)">
       <h3 class="biz-legend" id="bz-s3">${t('範圍 1 · 機構車輛及流動機械', 'Scope 1 · Company vehicles and mobile machinery')}</h3>
       <div id="bz-veh" class="biz-rows"></div>

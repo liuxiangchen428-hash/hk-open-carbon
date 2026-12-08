@@ -117,7 +117,7 @@
     const del = e.target.closest('[data-del]');
     if (del) { const row = del.closest('.biz-row'); st[row.dataset.g].splice(+row.dataset.i, 1); rows(); save(); render(); return; }
     if (e.target.closest('[data-example]')) {
-      Object.assign(st, { org: L('示例公司', 'Example Ltd'), v: { clp: '120000', hke: '', gas: '3000', 'st-diesel': '200', 'st-lpg': '', 'st-kerosene': '', water: '1500', sewage: '1', 'p-start': '50', 'p-buy': '500', 'p-recycle': '200', 'p-end': '60' },
+      Object.assign(st, { org: L('示例公司', 'Example Ltd'), v: { clp: '120000', hke: '', 'ev-clp': '9000', 'ev-hke': '', gas: '3000', 'st-diesel': '200', 'st-lpg': '', 'st-kerosene': '', water: '1500', sewage: '1', 'p-start': '50', 'p-buy': '500', 'p-recycle': '200', 'p-end': '60' },
         veh: [{ fuel: 'diesel', type: 'light-goods-vehicle', litres: '2400' }, { fuel: 'petrol', type: 'passenger-car', litres: '1200' }],
         ref: [{ id: 'hk.buildings.refrigerant.r-410a.emsd2010', cs: '10', ci: '20', cd: '0', ce: '15' }] });
       fill(); save(); render(); return;
@@ -138,6 +138,9 @@
     const clp = yearly('hk.energy.electricity.clp.', y), hke = yearly('hk.energy.electricity.hke.', y), gasP = yearly('hk.energy.town-gas.purchased.', y);
     push(2, 'clp', ['外購電力（中電）', 'Electricity (CLP)'], num(v.clp), 'kWh', clp, { warn: yearWarn(clp) });
     push(2, 'hke', ['外購電力（港燈）', 'Electricity (HK Electric)'], num(v.hke), 'kWh', hke, { warn: yearWarn(hke) });
+    // Electric vehicles: charging electricity not already on the bills above, times the supplier's factor for the year.
+    push(2, 'ev-clp', ['電動車充電（中電供電區）', 'Electric vehicle charging (CLP area)'], num(v['ev-clp']), 'kWh', clp, { warn: yearWarn(clp) });
+    push(2, 'ev-hke', ['電動車充電（港燈供電區）', 'Electric vehicle charging (HK Electric area)'], num(v['ev-hke']), 'kWh', hke, { warn: yearWarn(hke) });
     push(2, 'gas-p', ['外購煤氣（生產排放）', 'Town gas (production)'], num(v.gas), L('單位', 'unit'), gasP, { warn: yearWarn(gasP) });
     // Scope 1: town gas burnt on site
     const gasC = yearly('hk.energy.town-gas.combustion-co2e.', y);
@@ -219,7 +222,7 @@
     return Object.keys(st.saved).map(Number).sort((a, b) => a - b).map((y) => {
       const ls = lines({ year: y, ...st.saved[y] });
       const sum = (s) => ls.filter((l) => l.scope === s).reduce((a, l) => a + l.kg, 0);
-      const kwh = num(st.saved[y].v.clp) + num(st.saved[y].v.hke);
+      const sv = st.saved[y].v, kwh = num(sv.clp) + num(sv.hke) + num(sv['ev-clp']) + num(sv['ev-hke']);
       return { y, s1: sum(1), s2: sum(2), s3: sum(3), kwh };
     });
   }
