@@ -665,7 +665,7 @@
   /* ---------- events ---------- */
   // Edge scrolling (desktop): outside the calm middle of the map the view keeps moving that way.
   const edgeOn = !touch && !reduce;
-  const DEAD = 0.45, VMAX = 900; // calm middle (fraction of half-size); top speed in px per second
+  const DEAD = 0.45, VMAX = 450; // calm middle (fraction of half-size); top speed in px per second
   const edgeCurve = (n) => { const a = Math.abs(n); return a <= DEAD ? 0 : Math.sign(n) * Math.min(1, (a - DEAD) / (1 - DEAD)) ** 1.6; };
   const edgeRamp = (e) => { const r = box.getBoundingClientRect(); return [edgeCurve(((e.clientX - r.left) / r.width) * 2 - 1), edgeCurve(((e.clientY - r.top) / r.height) * 2 - 1)]; };
   const edgeActive = (e) => edgeOn && !e.buttons && !e.target.closest?.('.leaflet-control-container, .map-top, .map-legend, .map-credit, .map-tip') && edgeRamp(e).some(Boolean);
