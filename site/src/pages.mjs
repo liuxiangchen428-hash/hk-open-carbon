@@ -258,11 +258,29 @@ const period = (name) => `<select class="calc-period" data-period="${name}" aria
   <option value="12" data-zh="全年" data-en="whole year">全年</option>
 </select>`;
 
+const quiz = () => `
+<section class="hero calc-hero quiz-hero">
+  <div class="wrap">
+    <div class="hero-top">
+      <nav class="calc-switch" aria-label="Calculator"><a href="calculator.html">${t('家庭', 'Household')}</a><a href="quiz.html" aria-current="page">${t('快速問答', 'Quick quiz')}</a><a href="business.html">${t('企業／機構', 'Business')}</a></nav>
+      <p class="eyebrow">${t('快速問答', 'Quick quiz')}</p>
+      <h1>${t('衣食住行，<span class="nb">一題一題答。</span>', 'Clothing, food, home and travel, <span class="nb">one question at a time.</span>')}</h1>
+      <p class="hero-lede">${t('不用翻帳單：每題選一個範圍，或輸入準確數字，大約兩分鐘看到全家一年的碳排放。只用本平台已審核的香港系數；暫時沒有香港公開系數的題目也會問，但結果會註明不計入。答案只存在你的瀏覽器。', 'No bills needed: pick a range or type an exact figure for each question, and see your household’s yearly emissions in about two minutes. Only this platform’s reviewed Hong Kong factors are used; questions with no published Hong Kong factor are still asked, and the result says they are not counted. Answers stay in your browser.')}</p>
+    </div>
+    <div class="quiz" id="quiz">
+      <nav class="qz-cats" id="quiz-cats" aria-label="類別 · Sections"></nav>
+      <div class="qz-bar" id="quiz-bar" aria-hidden="true"><span></span></div>
+      <div class="qz-card" id="quiz-card" aria-live="polite"><p class="qz-hint">${t('載入中…', 'Loading…')}</p></div>
+    </div>
+  </div>
+</section>
+`;
+
 const calculator = () => `
 <section class="hero calc-hero">
   <div class="wrap">
     <div class="hero-top">
-      <nav class="calc-switch" aria-label="Calculator"><a href="calculator.html" aria-current="page">${t('家庭', 'Household')}</a><a href="business.html">${t('企業／機構', 'Business')}</a></nav>
+      <nav class="calc-switch" aria-label="Calculator"><a href="calculator.html" aria-current="page">${t('家庭', 'Household')}</a><a href="quiz.html">${t('快速問答', 'Quick quiz')}</a><a href="business.html">${t('企業／機構', 'Business')}</a></nav>
       <p class="eyebrow">${t('家庭碳足跡計算器', 'Household carbon calculator')}</p>
       <h1>${t('你家一年，<span class="nb">排放多少？</span>', 'How much does your home <span class="nb">emit in a year?</span>')}</h1>
       <p class="hero-lede">${t('拿出電費、煤氣費和水費單，填上用量和帳單涵蓋的時間。計算只在你的瀏覽器進行，不會上傳。', 'Take your electricity, gas and water bills and enter the usage and billing period. Everything is calculated in your browser; nothing is uploaded.')}</p>
@@ -400,7 +418,7 @@ const business = () => `
 <section class="hero calc-hero biz-hero">
   <div class="wrap">
     <div class="hero-top">
-      <nav class="calc-switch" aria-label="Calculator"><a href="calculator.html">${t('家庭', 'Household')}</a><a href="business.html" aria-current="page">${t('企業／機構', 'Business')}</a></nav>
+      <nav class="calc-switch" aria-label="Calculator"><a href="calculator.html">${t('家庭', 'Household')}</a><a href="quiz.html">${t('快速問答', 'Quick quiz')}</a><a href="business.html" aria-current="page">${t('企業／機構', 'Business')}</a></nav>
       <p class="eyebrow">${t('企業及機構碳排放計算器', 'Business carbon calculator')}</p>
       <h1>${t('範圍 1、2 排放，<span class="nb">一張表算清。</span>', 'Scope 1 and 2 emissions, <span class="nb">on one sheet.</span>')}</h1>
       <p class="hero-lede">${t('按機電署及環保署《香港建築物溫室氣體排放核算指引》的分類，填上報告期內的全年用量。只用本平台已審核的系數，每一行都附出處。可下載 CSV 或列印成 PDF，放進 ESG 報告。輸入只存在你的瀏覽器。', 'Following the categories of the EMSD/EPD building GHG guidelines, enter your usage for the reporting year. Only reviewed factors are used and every line cites its source. Download a CSV or print to PDF for your ESG report. Inputs stay in your browser.')}</p>
@@ -477,6 +495,13 @@ export const pages = [
     title: { zh: '計算器', en: 'Calculator' },
     description: 'Estimate your household carbon footprint from electricity, town gas and water bills, using Hong Kong factors.',
     body: calculator,
+  },
+  {
+    file: 'quiz.html',
+    title: { zh: '快速問答', en: 'Quick quiz' },
+    description: 'A two-minute quiz on clothing, food, home and travel that estimates your household carbon footprint with reviewed Hong Kong factors.',
+    body: quiz,
+    script: 'quiz.js',
   },
   {
     file: 'business.html',
