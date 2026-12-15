@@ -99,6 +99,9 @@
     }
     if (t.rate_unit === 'cents') cost /= 100;
     if (t.fuel_adjustment) cost += (q * t.fuel_adjustment) / 100; // fuel charges are in cents per unit
+    // A rebate on the whole bill for small users (CLP Energy Saving Rebate), cents per unit on total use.
+    const rb = t.rebate?.find((x) => q <= x.upto);
+    if (rb && q > 0) cost -= (q * rb.rate) / 100;
     if (t.minimum_hkd && cost < t.minimum_hkd) cost = t.minimum_hkd;
     if (t.fixed_hkd) cost += t.fixed_hkd;
     return cost;

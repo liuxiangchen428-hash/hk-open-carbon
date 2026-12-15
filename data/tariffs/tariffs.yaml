@@ -81,17 +81,36 @@ tariffs:
 
   electricity-clp:
     name: { zh-Hant: 中電住宅電費, en: CLP residential tariff }
-    source: null          # pending: the CLP 2026 tariff table PDF refuses the fetch script
+    source: src-clp-tariff-table-2026
+    source_section: "Residential Tariff, items 3(a) Energy Charge, 3(b) Fuel Cost Adjustment, 3(c) Energy Saving Rebate, 6 Minimum charge"
     unit: kWh
     period_months: 2
     rate_unit: cents
-    blocks: null
-    fuel_adjustment: null
+    blocks:
+      - { upto: 400, rate: 94.5 }
+      - { upto: 1000, rate: 107.9 }
+      - { upto: 1800, rate: 123.7 }
+      - { upto: 2600, rate: 154.5 }
+      - { upto: 3400, rate: 177.4 }
+      - { upto: 4200, rate: 187.8 }
+      - { upto: null, rate: 189.0 }
+    fuel_adjustment: 39.4   # cents per unit, based on forecasted fuel prices in the latest Tariff Review
+    rebate:                 # Energy Saving Rebate: only for bills of 400 units or less, cents per unit on total consumption
+      - { upto: 200, rate: 17.2 }
+      - { upto: 300, rate: 16.2 }
+      - { upto: 400, rate: 15.2 }
+    minimum_hkd: 40         # minimum charge per bill
     notes:
-      zh-Hant: 待補：中電 2026 年住宅分級電價及 1 月燃料調整費。
-      en: Pending - CLP 2026 residential block tariff and January fuel cost adjustment.
+      zh-Hant: 每兩個月計：能量費分級（首 400 度每度 94.5 仙……4,200 度以上 189.0 仙）＋燃料調整費每度 39.4 仙（最新電費檢討的預測燃料價格）；每兩個月總用電 400 度或以下可得節能回贈（按總用電每度 17.2／16.2／15.2 仙）；每張帳單最低收費 $40。長者優惠電價（須申請）不計。
+      en: Bimonthly - energy charge in blocks (first 400 units at 94.5 cents ... over 4,200 at 189.0 cents) plus a fuel cost adjustment of 39.4 cents per unit (forecast fuel prices in the latest Tariff Review); bills of 400 units or less get the Energy Saving Rebate (17.2 / 16.2 / 15.2 cents per unit on total consumption); minimum charge $40 per bill. The concessionary tariff for the elderly (by application) is not included.
 
 verification:
+  - by: claude
+    method: pdf-visual
+    date: 2026-12-15
+    note: >-
+      CLP Residential Tariff read from the tariff table screenshot the maintainer supplied (2026-12-15): blocks 94.5 / 107.9 / 123.7 / 154.5 / 177.4 / 187.8 / 189.0 cents,
+      fuel cost adjustment 39.4 cents, Energy Saving Rebate 17.2 / 16.2 / 15.2 cents, minimum charge $40.
   - by: claude
     method: text-extract
     date: 2026-12-15
