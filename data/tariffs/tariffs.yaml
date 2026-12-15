@@ -62,22 +62,31 @@ tariffs:
       - { upto: null, rate: 28.85 }
     minimum_hkd: 20       # monthly initial charge: levied if the gas charge is lower
     fixed_hkd: 11         # monthly maintenance charge (household)
-    fuel_adjustment: null # cents per MJ; the page shows it but the fetch script cannot read it - pending a copy from the maintainer
+    fuel_adjustment: 5.91 # cents per MJ, "Current Month Fuel Cost Adjustment" (December 2026, maintainer's screenshot); Towngas publishes only the current month, not a January baseline
     notes:
-      zh-Hant: 每月按兆焦耳分級收費（錶上 1 度 = 48 兆焦耳），另加燃料調整費；煤氣費低於每月起計收費 $20 時收 $20；另收每月維修費 $11。
-      en: Charged monthly per MJ in tiers (1 unit on the meter = 48 MJ), plus the fuel cost adjustment; if the gas charge is below the $20 monthly initial charge, $20 is charged; a monthly maintenance charge of $11 is added.
+      zh-Hant: 每月按兆焦耳分級收費（錶上 1 度 = 48 兆焦耳），另加燃料調整費（煤氣公司只公佈當月數字，這裏用 2026 年 12 月的每兆焦耳 5.91 仙）；煤氣費低於每月起計收費 $20 時收 $20；另收每月維修費 $11。
+      en: Charged monthly per MJ in tiers (1 unit on the meter = 48 MJ), plus the fuel cost adjustment (Towngas publishes only the current month; December 2026, 5.91 cents per MJ, is used); if the gas charge is below the $20 monthly initial charge, $20 is charged; a monthly maintenance charge of $11 is added.
 
   electricity-hke:
     name: { zh-Hant: 港燈住宅電費, en: HK Electric residential tariff }
-    source: src-hke-tariff-review-2026
+    source: src-hke-residential-tariff-page
+    source_fuel: src-hke-tariff-review-2026
     unit: kWh
     period_months: 1
     rate_unit: cents
-    blocks: null          # pending: the residential block tariff page cannot be read by the fetch script
+    blocks:
+      - { upto: 150, rate: 86.3 }
+      - { upto: 300, rate: 100.2 }
+      - { upto: 500, rate: 114.1 }
+      - { upto: 700, rate: 137.7 }
+      - { upto: 1000, rate: 151.6 }
+      - { upto: 1500, rate: 165.5 }
+      - { upto: null, rate: 179.4 }
     fuel_adjustment: 35.4 # Fuel Clause Charge, January 2026 (press release Table 1)
+    minimum_hkd: null     # not in the maintainer's screenshot; affects only very small bills
     notes:
-      zh-Hant: 燃料調整費按 2026 年 1 月公佈的每度 35.4 仙。住宅分級基本電價待補。
-      en: Fuel Clause Charge of 35.4 cents per unit as announced for January 2026. Residential block tariff pending.
+      zh-Hant: 每月計：基本電費分級（首 150 度每度 86.3 仙……1,501 度起 179.4 仙）＋燃料調整費每度 35.4 仙（2026 年 1 月）。核對：港燈新聞稿說每月用 275 度的家庭 2026 年 1 月電費 $352.1，按此計算為 $352.05。
+      en: Monthly - basic charge in blocks (first 150 units at 86.3 cents ... from 1,501 at 179.4 cents) plus the Fuel Clause Charge of 35.4 cents per unit (January 2026). Check - HK Electric's press release gives $352.1 for a household using 275 units in January 2026; these figures give $352.05.
 
   electricity-clp:
     name: { zh-Hant: 中電住宅電費, en: CLP residential tariff }
@@ -105,6 +114,13 @@ tariffs:
       en: Bimonthly - energy charge in blocks (first 400 units at 94.5 cents ... over 4,200 at 189.0 cents) plus a fuel cost adjustment of 39.4 cents per unit (forecast fuel prices in the latest Tariff Review); bills of 400 units or less get the Energy Saving Rebate (17.2 / 16.2 / 15.2 cents per unit on total consumption); minimum charge $40 per bill. The concessionary tariff for the elderly (by application) is not included.
 
 verification:
+  - by: claude
+    method: pdf-visual
+    date: 2026-12-15
+    note: >-
+      HK Electric residential block tariff read from the maintainer's screenshot of the tariff page (86.3 / 100.2 / 114.1 / 137.7 / 151.6 / 165.5 / 179.4 cents);
+      checked against the press release example (275 units, January 2026, $352.1 - computed $352.05). Towngas fuel cost adjustment 5.91 cents per MJ
+      (current month, December 2026) read from the maintainer's screenshot of the tariff page.
   - by: claude
     method: pdf-visual
     date: 2026-12-15
