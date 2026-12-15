@@ -1,0 +1,98 @@
+# Household tariffs, used only by the quick quiz (quiz.html) to turn a bill amount into usage
+# (kWh, units of town gas, cubic metres of water). Values copied as published.
+# The quiz finds the usage whose charge under these tariffs equals the amount entered.
+# Temporary subsidies, rebates and concession schemes are not included.
+# Fuel charges: the figure announced for January (the annual baseline), as the maintainer decided (2026-12-15).
+#
+# Blocks: `upto` is the cumulative upper limit of the block within one billing period (null = no limit);
+# `rate` is the charge per unit within the block, in `rate_unit` (HKD or cents).
+status: draft
+updated: 2026-12-15
+
+tariffs:
+  water:
+    name: { zh-Hant: 食水（住宅）, en: Fresh water (domestic) }
+    source: src-wsd-water-sewage-tariff
+    source_section: "Domestic Supplies"
+    unit: m3
+    period_months: 4
+    rate_unit: HKD
+    blocks:
+      - { upto: 12, rate: 0 }
+      - { upto: 43, rate: 4.16 }
+      - { upto: 62, rate: 6.45 }
+      - { upto: null, rate: 9.05 }
+    notes:
+      zh-Hant: 每四個月（121.64 日）計一次：首 12 立方米免費，其後 31 立方米每立方米 $4.16，再 19 立方米 $6.45，超過 62 立方米 $9.05。適用於 1995 年 2 月 16 日或以後開始的帳單期。
+      en: Billed every four months (121.64 days) - first 12 m3 free, next 31 m3 at $4.16, next 19 m3 at $6.45, above 62 m3 at $9.05. For billing periods starting on or after 16 February 1995.
+
+  sewage:
+    name: { zh-Hant: 排污費（住宅）, en: Sewage charge (domestic) }
+    source: src-dsd-sewage-charge
+    source_section: "1) Sewage Charge (SC)"
+    unit: m3
+    period_months: 4
+    rate_unit: HKD
+    blocks:
+      - { upto: 12, rate: 0 }
+      - { upto: null, rate: 2.92 }
+    notes:
+      zh-Hant: 由 2017 年 4 月 1 日起每立方米 $2.92；每個住宅帳戶每四個月首 12 立方米豁免。排污費與水費在同一張水費單收取。
+      en: $2.92 per m3 from 1 April 2017; each domestic account is exempt for the first 12 m3 in each four-monthly period. Billed on the same water bill.
+
+  towngas:
+    name: { zh-Hant: 煤氣（住宅）, en: Town gas (household) }
+    source: src-towngas-tariff-page
+    source_section: "Tariff table, rates in effect since 1 August 2026"
+    unit: MJ
+    mj_per_unit: 48
+    period_months: 1
+    rate_unit: cents
+    blocks:
+      - { upto: 500, rate: 29.80 }
+      - { upto: 2500, rate: 29.70 }
+      - { upto: 7500, rate: 29.66 }
+      - { upto: 17500, rate: 29.56 }
+      - { upto: 32500, rate: 29.46 }
+      - { upto: 57500, rate: 29.33 }
+      - { upto: 107500, rate: 29.23 }
+      - { upto: 157500, rate: 29.14 }
+      - { upto: 207500, rate: 29.04 }
+      - { upto: 257500, rate: 28.95 }
+      - { upto: null, rate: 28.85 }
+    minimum_hkd: 20       # monthly initial charge: levied if the gas charge is lower
+    fixed_hkd: 11         # monthly maintenance charge (household)
+    fuel_adjustment: null # cents per MJ; the page shows it but the fetch script cannot read it - pending a copy from the maintainer
+    notes:
+      zh-Hant: 每月按兆焦耳分級收費（錶上 1 度 = 48 兆焦耳），另加燃料調整費；煤氣費低於每月起計收費 $20 時收 $20；另收每月維修費 $11。
+      en: Charged monthly per MJ in tiers (1 unit on the meter = 48 MJ), plus the fuel cost adjustment; if the gas charge is below the $20 monthly initial charge, $20 is charged; a monthly maintenance charge of $11 is added.
+
+  electricity-hke:
+    name: { zh-Hant: 港燈住宅電費, en: HK Electric residential tariff }
+    source: src-hke-tariff-review-2026
+    unit: kWh
+    period_months: 1
+    rate_unit: cents
+    blocks: null          # pending: the residential block tariff page cannot be read by the fetch script
+    fuel_adjustment: 35.4 # Fuel Clause Charge, January 2026 (press release Table 1)
+    notes:
+      zh-Hant: 燃料調整費按 2026 年 1 月公佈的每度 35.4 仙。住宅分級基本電價待補。
+      en: Fuel Clause Charge of 35.4 cents per unit as announced for January 2026. Residential block tariff pending.
+
+  electricity-clp:
+    name: { zh-Hant: 中電住宅電費, en: CLP residential tariff }
+    source: null          # pending: the CLP 2026 tariff table PDF refuses the fetch script
+    unit: kWh
+    period_months: 2
+    rate_unit: cents
+    blocks: null
+    fuel_adjustment: null
+    notes:
+      zh-Hant: 待補：中電 2026 年住宅分級電價及 1 月燃料調整費。
+      en: Pending - CLP 2026 residential block tariff and January fuel cost adjustment.
+
+verification:
+  - by: claude
+    method: text-extract
+    date: 2026-12-15
+    note: Water, sewage and Towngas figures read from the pages fetched via Actions (WSD "Domestic Supplies"; DSD sewage charge table, row "1.4.2017 onwards 2.92"; Towngas tariff table). HK Electric Fuel Clause Charge from the 18 Nov 2025 press release, Table 1.

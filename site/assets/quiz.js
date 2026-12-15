@@ -36,13 +36,19 @@
       options: [r('1 人', '1', 1), r('2 人', '2', 2), r('3 人', '3', 3), r('4 人', '4', 4), r('5 人', '5', 5)], exact: { unit: ['人', 'people'], min: 1, max: 30 } },
     { id: 'supplier', cat: 'home', counted: true, q: ['你家的電由哪間電力公司供應？', 'Which company supplies your electricity?'], hint: ['港島、鴨脷洲和南丫島由港燈供電；九龍、新界和大部分離島由中電供電。兩間公司每度電的排放不同。', 'Hong Kong Island, Ap Lei Chau and Lamma: HK Electric. Kowloon, the New Territories and most outlying islands: CLP. Their emissions per unit differ.'],
       options: [r('中電', 'CLP', 'clp'), r('港燈', 'HK Electric', 'hke')] },
-    { id: 'kwh', cat: 'home', counted: true, q: ['你家每月大約用多少度電？', 'About how many units (kWh) of electricity does your home use a month?'], hint: ['看電費單上的用電度數。中電每兩個月一張單，請把度數除以二。', 'Use the kWh on your bill. CLP bills every two months, so halve the figure.'],
+    { id: 'elecBill', cat: 'home', counted: true, when: (a) => tariffReady(elecTariff(a)), money: true, q: ['你家每月電費大約多少錢？', 'About how much is your home’s electricity bill a month?'], hint: ['看電費單上的金額。中電每兩個月一張單，請除以二。政府電費補貼等優惠可以不理。', 'Use the amount on your bill. CLP bills every two months, so halve it. Ignore government subsidies and other rebates.'],
+      options: [r('$200 以下', 'Under $200', 100), r('$201–400', '$201–400', 300), r('$401–600', '$401–600', 500), r('$601–800', '$601–800', 700), r('$800 以上', 'Over $800', 900), r('我知道用了多少度', 'I know the kWh', 'usage')], exact: { unit: ['元', 'HK$'], max: 50000 } },
+    { id: 'kwh', cat: 'home', counted: true, when: (a) => !tariffReady(elecTariff(a)) || a.elecBill === 'usage', q: ['你家每月大約用多少度電？', 'About how many units (kWh) of electricity does your home use a month?'], hint: ['看電費單上的用電度數。中電每兩個月一張單，請把度數除以二。', 'Use the kWh on your bill. CLP bills every two months, so halve the figure.'],
       options: [r('200 度以下', 'Under 200', 100), r('201–400 度', '201–400', 300), r('401–600 度', '401–600', 500), r('601–800 度', '601–800', 700), r('800 度以上', 'Over 800', 900)], exact: { unit: ['度', 'kWh'], max: 20000 } },
-    { id: 'gas', cat: 'home', counted: true, q: ['你家每月大約用多少度煤氣？', 'About how many units of town gas does your home use a month?'], hint: ['看煤氣單上的度數（1 度 = 48 兆焦耳）。煤氣每兩個月一張單，請除以二。', 'Use the units on your gas bill (1 unit = 48 MJ). Bills cover two months, so halve the figure.'],
+    { id: 'gasBill', cat: 'home', counted: true, when: () => tariffReady(D.tariffs?.towngas), money: true, q: ['你家每月煤氣費大約多少錢？', 'About how much is your home’s town gas bill a month?'], hint: ['煤氣每兩個月一張單，請把金額除以二。', 'Gas bills cover two months, so halve the amount.'],
+      options: [r('沒有用煤氣', 'No town gas', 0), r('$100 以下', 'Under $100', 50), r('$101–200', '$101–200', 150), r('$201–400', '$201–400', 300), r('$400 以上', 'Over $400', 450), r('我知道用了多少度', 'I know the units', 'usage')], exact: { unit: ['元', 'HK$'], max: 50000 } },
+    { id: 'gas', cat: 'home', counted: true, when: (a) => !tariffReady(D.tariffs?.towngas) || a.gasBill === 'usage', q: ['你家每月大約用多少度煤氣？', 'About how many units of town gas does your home use a month?'], hint: ['看煤氣單上的度數（1 度 = 48 兆焦耳）。煤氣每兩個月一張單，請除以二。', 'Use the units on your gas bill (1 unit = 48 MJ). Bills cover two months, so halve the figure.'],
       options: [r('沒有用煤氣', 'No town gas', 0), r('1–20 度', '1–20', 10), r('21–40 度', '21–40', 30), r('41–60 度', '41–60', 50), r('60 度以上', 'Over 60', 75)], exact: { unit: ['度', 'units'], max: 5000 } },
     { id: 'lpg', cat: 'home', counted: true, q: ['你家每月大約用多少公斤石油氣？', 'About how many kilograms of LPG does your home use a month?'], hint: ['例如瓶裝石油氣。沒有使用就選第一項。', 'For example bottled LPG. If none, choose the first option.'],
       options: [r('沒有用石油氣', 'No LPG', 0), r('1–5 公斤', '1–5 kg', 3), r('6–10 公斤', '6–10 kg', 8), r('11–20 公斤', '11–20 kg', 15.5)], exact: { unit: ['公斤', 'kg'], max: 2000 } },
-    { id: 'water', cat: 'home', counted: true, q: ['你家每月大約用多少立方米水？', 'About how many cubic metres of water does your home use a month?'], hint: ['水費單每四個月一張，請把用水量除以四。污水處理按用水量計算。', 'Water bills cover four months, so divide by four. Sewage treatment is counted from the water used.'],
+    { id: 'waterBill', cat: 'home', counted: true, when: () => tariffReady(D.tariffs?.water) && tariffReady(D.tariffs?.sewage), money: true, q: ['你家每月水費（連排污費）大約多少錢？', 'About how much is your home’s water bill (with sewage charge) a month?'], hint: ['水費單每四個月一張，請把金額除以四。如果帳單是 $0（用量在免費額內），請選「我知道用了多少立方米」。', 'Water bills cover four months, so divide the amount by four. If the bill is $0 (within the free allowance), choose “I know the cubic metres”.'],
+      options: [r('$50 以下', 'Under $50', 25), r('$51–100', '$51–100', 75), r('$101–200', '$101–200', 150), r('$201–400', '$201–400', 300), r('$400 以上', 'Over $400', 450), r('我知道用了多少立方米', 'I know the cubic metres', 'usage')], exact: { unit: ['元', 'HK$'], min: 0.01, max: 50000 } },
+    { id: 'water', cat: 'home', counted: true, when: (a) => !(tariffReady(D.tariffs?.water) && tariffReady(D.tariffs?.sewage)) || a.waterBill === 'usage', q: ['你家每月大約用多少立方米水？', 'About how many cubic metres of water does your home use a month?'], hint: ['水費單每四個月一張，請把用水量除以四。污水處理按用水量計算。', 'Water bills cover four months, so divide by four. Sewage treatment is counted from the water used.'],
       options: [r('5 立方米以下', 'Under 5', 2.5), r('6–10', '6–10', 8), r('11–15', '11–15', 13), r('16–20', '16–20', 18), r('20 以上', 'Over 20', 25)], exact: { unit: ['立方米', 'm³'], max: 2000 } },
     { id: 'waste', cat: 'home', counted: false, q: ['你家每天大約丟多少公升垃圾？', 'About how many litres of rubbish does your home throw away each day?'], hint: ['不包括分類回收的物品。', 'Do not include items you sort for recycling.'],
       options: [r('5 公升以下', 'Under 5', 3), r('6–15', '6–15', 10.5), r('16–30', '16–30', 23), r('30 以上', 'Over 30', 35)], exact: { unit: ['公升', 'litres'], max: 300 } },
@@ -67,7 +73,7 @@
   let D, st = load(), touched = false;
   const steps = () => Q.filter((q) => !q.when || q.when(st.a));
   function load() {
-    try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s?.a) return { a: s.a, i: s.i || 0, done: !!s.done }; } catch { /* storage blocked */ }
+    try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s?.a) return { a: s.a, i: s.i || 0, done: !!s.done, how: s.how || {} }; } catch { /* storage blocked */ }
     return { a: {}, i: 0, done: false };
   }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* ignore */ } };
@@ -78,6 +84,54 @@
     new MutationObserver(render).observe(html, { attributes: true, attributeFilter: ['data-lang'] });
   });
 
+  /* ---------- bill amount -> usage, with the published household tariffs (data/tariffs/tariffs.yaml) ---------- */
+  const elecTariff = (a) => D?.tariffs?.[a.supplier === 'hke' ? 'electricity-hke' : 'electricity-clp'];
+  // A tariff can be used once its blocks are filled in, and its fuel charge too where it has one.
+  const tariffReady = (t) => !!t && Array.isArray(t.blocks) && t.blocks.length > 0 && t.fuel_adjustment !== null;
+  // Charge in HK$ for `q` units used within one billing period.
+  function charge(t, q) {
+    let cost = 0, prev = 0;
+    for (const b of t.blocks) {
+      const top = b.upto ?? Infinity;
+      cost += Math.max(0, Math.min(q, top) - prev) * b.rate;
+      prev = top;
+      if (q <= top) break;
+    }
+    if (t.rate_unit === 'cents') cost /= 100;
+    if (t.fuel_adjustment) cost += (q * t.fuel_adjustment) / 100; // fuel charges are in cents per unit
+    if (t.minimum_hkd && cost < t.minimum_hkd) cost = t.minimum_hkd;
+    if (t.fixed_hkd) cost += t.fixed_hkd;
+    return cost;
+  }
+  // The usage whose charge equals the bill (charges only rise with usage, so halve the range until it fits).
+  function usageFor(cost, bill) {
+    if (!(bill > cost(0))) return 0;
+    let lo = 0, hi = 100;
+    while (cost(hi) < bill && hi < 1e8) hi *= 2;
+    for (let k = 0; k < 60; k++) { const mid = (lo + hi) / 2; if (cost(mid) < bill) lo = mid; else hi = mid; }
+    return (lo + hi) / 2;
+  }
+  // Monthly usage from a monthly bill amount. Returns null when the answer is a usage figure instead.
+  function fromBill(kind) {
+    const a = st.a, T = D.tariffs || {};
+    if (kind === 'elec') {
+      const t = elecTariff(a), m = a.elecBill;
+      if (!tariffReady(t) || typeof m !== 'number') return null;
+      return usageFor((q) => charge(t, q), m * t.period_months) / t.period_months;
+    }
+    if (kind === 'gas') {
+      const t = T.towngas, m = a.gasBill;
+      if (!tariffReady(t) || typeof m !== 'number') return null;
+      return usageFor((q) => charge(t, q), m * t.period_months) / t.period_months / (t.mj_per_unit || 1);
+    }
+    if (kind === 'water') {
+      const w = T.water, sw = T.sewage, m = a.waterBill;
+      if (!tariffReady(w) || !tariffReady(sw) || typeof m !== 'number') return null;
+      return usageFor((q) => charge(w, q) + charge(sw, q), m * w.period_months) / w.period_months;
+    }
+    return null;
+  }
+
   /* ---------- factors: the latest reviewed member of each series ---------- */
   const latest = (series) => D.factors.filter((f) => f.status === 'reviewed' && new RegExp(`^${series.replace(/\./g, '\\.')}\\.\\d{4}$`).test(f.id)).sort((a, b) => a.year - b.year).at(-1) || null;
   const byId = (id) => D.factors.find((f) => f.id === id && f.status === 'reviewed') || null;
@@ -86,16 +140,19 @@
 
   function lines() {
     const a = st.a, out = [];
-    const add = (cat, name, yearly, unit, f, mult = 1) => { if (f && yearly > 0) out.push({ cat, name, qty: yearly, unit, f, kg: yearly * f.value * massKg(f.unit) * mult }); };
+    const add = (cat, name, yearly, unit, f, mult = 1, via = null) => { if (f && yearly > 0) out.push({ cat, name, qty: yearly, unit, f, kg: yearly * f.value * massKg(f.unit) * mult, via }); };
+    const usage = (kind, key) => { const u = fromBill(kind); return u === null ? { m: num(a[key]), via: null } : { m: u, via: a[`${kind}Bill`] }; };
+    const num = (x) => (typeof x === 'number' ? x : 0);
+    const E = usage('elec', 'kwh'), G = usage('gas', 'gas'), W = usage('water', 'water');
     const elec = latest(`hk.energy.electricity.${a.supplier === 'hke' ? 'hke' : 'clp'}`);
-    add('home', a.supplier === 'hke' ? ['用電（港燈）', 'Electricity (HK Electric)'] : ['用電（中電）', 'Electricity (CLP)'], (a.kwh || 0) * 12, 'kWh', elec);
-    add('home', ['煤氣（家中燃燒）', 'Town gas burned at home'], (a.gas || 0) * 12, 'unit', latest('hk.energy.town-gas.combustion-co2e'));
-    add('home', ['煤氣（生產）', 'Town gas production'], (a.gas || 0) * 12, 'unit', latest('hk.energy.town-gas.purchased'));
+    add('home', a.supplier === 'hke' ? ['用電（港燈）', 'Electricity (HK Electric)'] : ['用電（中電）', 'Electricity (CLP)'], E.m * 12, 'kWh', elec, 1, E.via);
+    add('home', ['煤氣（家中燃燒）', 'Town gas burned at home'], G.m * 12, 'unit', latest('hk.energy.town-gas.combustion-co2e'), 1, G.via);
+    add('home', ['煤氣（生產）', 'Town gas production'], G.m * 12, 'unit', latest('hk.energy.town-gas.purchased'), 1, G.via);
     add('home', ['石油氣 二氧化碳', 'LPG CO₂'], (a.lpg || 0) * 12, 'kg', byId('hk.energy.fuel.lpg.stationary.co2.emsd2010'));
     add('home', ['石油氣 甲烷', 'LPG CH₄'], (a.lpg || 0) * 12, 'kg', byId('hk.energy.fuel.lpg.stationary.ch4.emsd2010'), AR2.CH4);
     add('home', ['石油氣 氧化亞氮', 'LPG N₂O'], (a.lpg || 0) * 12, 'kg', byId('hk.energy.fuel.lpg.stationary.n2o.emsd2010'), AR2.N2O);
-    add('home', ['食水處理及供應', 'Fresh water supply'], (a.water || 0) * 12, 'm³', latest('hk.water.fresh-water.wsd'));
-    add('home', ['污水處理', 'Sewage treatment'], (a.water || 0) * 12, 'm³', latest('hk.water.sewage.dsd'));
+    add('home', ['食水處理及供應', 'Fresh water supply'], W.m * 12, 'm³', latest('hk.water.fresh-water.wsd'), 1, W.via);
+    add('home', ['污水處理', 'Sewage treatment'], W.m * 12, 'm³', latest('hk.water.sewage.dsd'), 1, W.via);
     add('travel', ['港鐵', 'MTR'], (a.mtr || 0) * 52 * (a.mtr > 0 ? a.mtrKm || 0 : 0), L('乘客公里', 'passenger-km'), latest('hk.transport.rail.mtr-co2-per-pkm'));
     add('travel', ['巴士', 'Bus'], (a.bus || 0) * 52, L('程', 'trips'), latest('hk.transport.bus.tih-per-trip'));
     if (a.car > 0) {
@@ -156,8 +213,9 @@
       ${tree && total > 0 ? `<p class="qr-tree">${esc(L(`約等於 ${fmt(total / tree.value)} 棵新種樹木一年吸收的二氧化碳（只作直觀比較，不代表可抵銷）`, `About what ${fmt(total / tree.value)} newly planted trees absorb in a year (a comparison only; it does not cancel the emissions)`))}</p>` : ''}
       <div class="qr-cats">${cats.map(({ k, c, kg }) => `<div class="qr-cat" style="--qc:${c.color}"><span>${esc(L(...c.name))}</span><b>${kg > 0 ? esc(tFmt(kg)) : '—'}</b><i style="width:${((kg / max) * 100).toFixed(1)}%"></i><small>${kg > 0 ? esc(L('公噸', 't')) : esc(L('暫無系數', 'no factor yet'))}</small></div>`).join('')}</div>
       <h3>${esc(L('怎樣算出來', 'How it adds up'))}</h3>
-      <div class="qr-lines">${ls.length ? ls.map((l) => `<div class="qr-line"><span>${esc(L(...l.name))}</span><small>${esc(fmt(l.qty, l.qty < 100 ? 1 : 0))} ${esc(unitName(l.unit))} × <a href="index.html#f=${encodeURIComponent(l.f.id)}">${esc(l.f.value_text)} ${esc(unitText(l.f.unit))}</a> · ${l.f.year}</small><b>${esc(kgFmt(l.kg))} kg</b></div>`).join('') : `<p class="qz-hint">${esc(L('還沒有可計算的答案。', 'No answers that can be counted yet.'))}</p>`}</div>
+      <div class="qr-lines">${ls.length ? ls.map((l) => `<div class="qr-line"><span>${esc(L(...l.name))}</span><small>${l.via !== null && l.via !== undefined ? `${esc(L(`每月 $${fmt(l.via)} ≈ 全年`, `$${fmt(l.via)} a month ≈ `))} ` : ''}${esc(fmt(l.qty, l.qty < 100 ? 1 : 0))} ${esc(unitName(l.unit))} × <a href="index.html#f=${encodeURIComponent(l.f.id)}">${esc(l.f.value_text)} ${esc(unitText(l.f.unit))}</a> · ${l.f.year}</small><b>${esc(kgFmt(l.kg))} kg</b></div>`).join('') : `<p class="qz-hint">${esc(L('還沒有可計算的答案。', 'No answers that can be counted yet.'))}</p>`}</div>
       <p class="qz-note">${esc(L('選範圍時按範圍中間的數字計算；每月或每星期的用量換算成全年。每一行都可點開系數看出處。', 'A range is counted at its middle; monthly and weekly figures are scaled to a year. Click any factor to see its source.'))}</p>
+      ${ls.some((l) => l.via !== null && l.via !== undefined) ? `<p class="qz-note">${D.tariffs?.status !== 'reviewed' ? `<span class="status draft">${esc(L('草稿', 'Draft'))}</span> ` : ''}${esc(L('金額按水務署、渠務署、煤氣公司及電力公司公佈的住宅價目表換算成用量（分級收費、最低收費及固定收費都計算在內；燃料調整費用年初公佈的全年基準；不計政府補貼、回贈及優惠計劃），所以只是估算。', 'Bill amounts are turned into usage with the household tariffs published by the Water Supplies Department, the Drainage Services Department, Towngas and the power companies (tiers, minimum and fixed charges included; fuel charges at the January figure; government subsidies, rebates and concessions left out), so this is an estimate.'))} <a href="sources.html#registry">${esc(L('價目表出處', 'Tariff sources'))}</a></p>` : ''}
       ${skipped.length ? `<div class="qr-skip"><h3>${esc(L('你答了，但暫時未能計入', 'Answered but not counted yet'))}</h3><ul>${skipped.map((q) => `<li><b>${esc(L(...CATS[q.cat].name))}</b> ${esc(L(...q.q))}</li>`).join('')}</ul><p>${esc(L('香港暫時沒有公開的本地排放系數（例如衣物、食物、垃圾、航班），本平台不用估算值，所以實際碳足跡會比上面的數字高。', 'Hong Kong has no published local factors for these yet (clothing, food, rubbish, flights and so on). This platform does not use estimates, so your real footprint is higher than the figure above.'))}</p></div>` : ''}
       <div class="qz-nav"><button type="button" class="pill" data-restart>${esc(L('重新作答', 'Start again'))}</button><button type="button" class="pill" data-edit>${esc(L('修改答案', 'Change answers'))}</button><a class="pill pill-solid" href="calculator.html">${esc(L('用詳細計算器', 'Use the detailed calculator'))} →</a></div>
     </div>`;

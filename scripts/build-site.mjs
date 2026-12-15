@@ -89,9 +89,14 @@ const benchmarks = {
   notes: benchMeta.tables[0].notes,
 };
 
+// Household tariffs for the quick quiz's bill-amount questions (see data/tariffs/tariffs.yaml).
+const tariffMeta = yaml.load(readFileSync(join(root, 'data', 'tariffs', 'tariffs.yaml'), 'utf8'));
+const tariffs = { status: tariffMeta.status, updated: tariffMeta.updated instanceof Date ? tariffMeta.updated.toISOString().slice(0, 10) : String(tariffMeta.updated), ...tariffMeta.tariffs };
+
 const usedSources = new Set(factors.map((f) => f.source.id));
 for (const s of mapData.sources) usedSources.add(s);
 usedSources.add(benchmarks.source);
+for (const t of Object.values(tariffMeta.tariffs)) if (t.source) usedSources.add(t.source);
 for (const t of inventory) for (const c of [...Object.values(t.columns), ...(t.targets ?? [])]) usedSources.add(c.source);
 const data = {
   built: new Date().toISOString().slice(0, 10),
@@ -103,6 +108,7 @@ const data = {
   sources: sources.map((s) => ({ ...s, used: usedSources.has(s.id) })),
   inventory,
   benchmarks,
+  tariffs,
 };
 
 rmSync(out, { recursive: true, force: true });
