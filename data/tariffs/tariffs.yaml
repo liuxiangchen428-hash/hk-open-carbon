@@ -6,7 +6,7 @@
 #
 # Blocks: `upto` is the cumulative upper limit of the block within one billing period (null = no limit);
 # `rate` is the charge per unit within the block, in `rate_unit` (HKD or cents).
-status: draft
+status: reviewed
 updated: 2026-12-15
 
 tariffs:
