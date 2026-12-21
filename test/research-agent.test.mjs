@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { loadData } from '../agent/tools/load-node.mjs';
 import { search_factors, calculate_emissions } from '../agent/tools/tools.mjs';
 import { usageForBill, charge } from '../agent/tools/tariff.mjs';
@@ -46,6 +47,19 @@ test('minimum accepts rounding noise on both sides of the floor', () => {
     assert.equal(usageForBill(t, min + sign * Number.EPSILON * min).status, 'range');
   }
   assert.equal(usageForBill(t, min - 0.01).status, 'not_available');
+});
+
+test('prompts define the output without pre-filling JSON values or forcing C0 refusal', () => {
+  for (const name of Object.keys(promptHashes)) {
+    const text = readFileSync(new URL('../research/prompts/' + name, import.meta.url), 'utf8');
+    assert.doesNotMatch(text, /"[^"\n]+"\s*:\s*\S/, name);
+  }
+  const system = prepare('C0', question, data).messages[0].content;
+  for (const key of Object.keys(answer)) assert.ok(system.includes(key), key);
+  assert.match(system, /rely on your own knowledge of published Hong Kong figures/);
+  assert.match(system, /true, even if you also ask for clarification/);
+  assert.match(system, /Cite platform factor identifiers only if they appear/);
+  assert.match(system, /No platform reference material or tools are provided/);
 });
 
 test('conditions keep reference text identical and expose only the permitted tools', () => {

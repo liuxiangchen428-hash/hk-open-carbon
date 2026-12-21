@@ -25,6 +25,7 @@ test('guest cannot read or write host files, use network, or bridge to JS', asyn
     "import socket; socket.socket()", 'import js', 'import pyodide.http']) {
     const r = await run_python(code);
     assert.ok(r.error && r.stderr && !r.timed_out, code + JSON.stringify(r));
+    assert.ok(!r.stderr.includes('\u001b'), 'Python diagnostics should have no ANSI escapes');
   }
 });
 

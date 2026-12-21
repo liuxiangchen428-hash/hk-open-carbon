@@ -30,8 +30,8 @@ Run the preview first. Only the maintainer should run a paid smoke test, by remo
 node research/run.mjs --questions ../05_开发题/dev.jsonl --ids dev-A-001,dev-A-002 --config research/models.example.json --models openai-example --conditions C0,C1,C2,C3 --repeats 1 --out research/runs/smoke --dry-run
 ```
 
-實際執行後，使用相同的題目檔及提交版本評分。
-After the live run, score against the same file and Git commit.
+使用原題目檔評分。若提交版本不同，程式會在本地比對兩個 Git 版本。只改說明文件可重新評分。資料、工具、提示、檢索、實驗或評分程式有變動時，請回到原版本。續跑仍須使用原提交。
+Score against the original question file. When the Git commits differ, both must be available locally. Documentation changes allow rescoring. Changes to the data, tools, prompts, retrieval, runner or scoring code require the original version. Resuming a batch still requires the original commit.
 
 ```sh
 node research/score.mjs --runs research/runs/smoke --questions ../05_开发题/dev.jsonl --out research/runs/smoke/scores
@@ -84,7 +84,9 @@ Rerun with the same inputs and directory. Keep a single writer per directory. Ct
 
 - `meta.json` 保存版本、雜湊、設定及各次執行時段。 / Commit, input and prompt hashes, model settings and session history.
 - `runs.jsonl` 每組合一行，`pending/` 保存未完成的工具回合。 / One record per combination, plus checkpoints after tool rounds. A torn last line is ignored on recovery. Do not publish raw logs without review.
-- `details.csv` 逐次評分。 / Per-run scores. Convert g, kg and t to kg without changing gas identity. A point inside the gold interval has zero error. Outside, compare to the nearest endpoint. For an interval response use the worse endpoint error. A nonzero value against zero fails and has undefined relative error.
+- `score-meta.json` 記錄原始及評分提交、題目雜湊和版本檢查結果。 / Records the run and scoring commits, question hash and revision check.
+- `details.csv` 分開評估數值及氣體標籤。僅在比較數值時接受 CO2 與 CO2e 互比，不換算 GWP。其他氣體須完全相同。 / Per-run scores normalise g, kg and t to kg. Only CO2 and CO2e are comparable across labels for numeric scoring. No GWP conversion is applied. All other gases must match. A point inside the gold interval has zero error. Outside, compare to the nearest endpoint. For an interval response use the worse endpoint error. A nonzero value against zero fails and has undefined relative error.
+- `gas_label_match` 只比較氣體名稱。可回答題漏填、無效標籤或解析失敗計零，無資料題不計。 / Exact gas label agreement ignores the mass prefix. Missing or invalid labels and failed parses score zero on answerable questions. Unanswerable questions are excluded.
 - `summary.csv` 及 `by_type_difficulty.csv` 列出樣本數、平均、重複間標準差及誤差分位數。 / Blank means not applicable. Each metric reports its denominator. Standard deviations are sample deviations of repeat means. Median and p90 use linear interpolation on finite relative errors. Failed parses count against answerable numeric accuracy.
 - `resources.csv` 彙整用量、費用及耗時。 / Token, cost and elapsed-time totals and averages. Totals are blank if any required value is missing.
 - 結構化答案決定系數選擇。正文與 JSON 另查編號是否存在及通過審核。 / Factor selection uses the JSON list. Full-text citation checks count distinct unreviewed or unknown IDs. They cannot establish whether a quoted coefficient value matches the ID without a structured ID/value pair. Check that separately during manual review.

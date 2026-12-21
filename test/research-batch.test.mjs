@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -7,7 +8,7 @@ import { loadData } from '../agent/tools/load-node.mjs';
 import { batch } from '../research/run.mjs';
 import { fake } from '../research/agent/adapters/fake.mjs';
 import { json, root, questionsFrom } from '../research/common.mjs';
-import { scoreFiles, scoreOne, summarize } from '../research/score.mjs';
+import { scoreFiles, scoreOne, summarize, verifyRevision } from '../research/score.mjs';
 
 const factor = 'hk.energy.electricity.hke.2024';
 const answer = { answerable: true, value: 1, value_low: null, value_high: null, unit: 'kgCO2e',
@@ -67,6 +68,11 @@ test('interrupt, recover a torn last line, resume, reorder and score CSVs', asyn
   await assert.rejects(batch({ ...opts, questions_sha256: 'changed' }), /changed/);
   const scores = join(dir, 'scores');
   assert.equal(scoreFiles({ runs: out, questions, out: scores }, opts.commit).scored, 4);
+  assert.equal(json(join(scores, 'score-meta.json')).revision_check, 'same_commit');
+  assert.match(readFileSync(join(scores, 'details.csv'), 'utf8'), /,gas_label_match,/);
+  for (const name of ['summary', 'by_type_difficulty']) {
+    assert.match(readFileSync(join(scores, name + '.csv'), 'utf8'), /gas_label_match_n,gas_label_match_mean,gas_label_match_sd/);
+  }
   for (const name of ['details', 'summary', 'by_type_difficulty', 'resources']) {
     assert.ok(readFileSync(join(scores, name + '.csv'), 'utf8').includes('model,condition'));
   }
@@ -111,13 +117,72 @@ test('cost cap can pause and resume within a tool loop without replay', async (t
   assert.equal(r.messages[3].role, 'tool');
 });
 
-test('mass conversion preserves gas identity and supports zero, tolerance and intervals', () => {
+test('documentation changes allow rescoring but experiment changes do not', (t) => {
+  const { dir } = setup(t);
+  // Windows may assign new directories to the Administrators group. Trust
+  // only this temporary fixture for this test, without modifying user config.
+  const previous = process.env.GIT_CONFIG_GLOBAL;
+  const configPath = join(dir, 'fixture.gitconfig');
+  writeFileSync(configPath, '[safe]\n\tdirectory = ' + JSON.stringify(dir.replaceAll('\\', '/')) + '\n');
+  process.env.GIT_CONFIG_GLOBAL = configPath;
+  t.after(() => {
+    if (previous === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+    else process.env.GIT_CONFIG_GLOBAL = previous;
+  });
+  const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim();
+  git('init', '--quiet');
+  const commit = (path, content) => {
+    writeFileSync(join(dir, path), content);
+    git('add', '--', path);
+    git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+      '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'fixture');
+    return git('rev-parse', 'HEAD');
+  };
+  const original = commit('README.md', 'before');
+  const docs = commit('README.md', 'after');
+  assert.doesNotThrow(() => verifyRevision(original, docs, dir));
+  for (const folder of ['data', 'agent', 'research/agent', 'research/prompts']) {
+    mkdirSync(join(dir, folder), { recursive: true });
+    const before = git('rev-parse', 'HEAD');
+    const changed = commit(folder + '/fixture.md', 'changed');
+    assert.throws(() => verifyRevision(before, changed, dir), /Experiment inputs changed/);
+  }
+});
+
+test('numeric mass and gas labels are scored independently', () => {
+  const evaluate = (goldUnit, unit, value = 1) => scoreOne(
+    { ...q, gold: { ...q.gold, unit: goldUnit } },
+    { parse_ok: true, answer: { ...answer, unit, value } }, new Set([factor]));
+  for (const [gold, unit, value] of [['kgCO2', 'gCO2e', 1000], ['kgCO2e', 'tCO2', 0.001]]) {
+    const r = evaluate(gold, unit, value);
+    assert.equal(r.numeric_correct, 1);
+    assert.equal(r.relative_error, 0);
+    assert.equal(r.gas_label_match, 0);
+  }
+  for (const [gold, unit] of [['kgCH4', 'kgCO2e'], ['kgCO2', 'kgN2O'], ['kgN2O', 'kgCH4']]) {
+    const r = evaluate(gold, unit);
+    assert.equal(r.numeric_correct, 0);
+    assert.equal(r.relative_error, null);
+    assert.equal(r.gas_label_match, 0);
+  }
+  assert.equal(evaluate('kgCH4', 'gCH4', 1000).numeric_correct, 1);
+  assert.equal(evaluate('kgCH4', 'gCH4', 1000).gas_label_match, 1);
+  const wrong = evaluate('kgCO2', 'kgCO2', 2);
+  assert.equal(wrong.numeric_correct, 0);
+  assert.equal(wrong.gas_label_match, 1);
+  const [summary] = summarize([{ ...wrong, repeat: 1 },
+    { ...evaluate('kgCO2', 'kgCO2e'), repeat: 2 }], []);
+  assert.equal(summary.gas_label_match_mean, 0.5);
+  assert.equal(summary.gas_label_match_sd, Math.sqrt(0.5));
+});
+
+test('mass conversion supports zero, tolerance and intervals', () => {
   const score = (fields, gold = {}) => scoreOne({ ...q, gold: { ...q.gold, ...gold } },
     { parse_ok: true, answer: { ...answer, ...fields } }, new Set([factor]));
   for (const [value, unit] of [[1000, 'gCO2e'], [1, 'kgCO2e'], [0.001, 'tCO2e']]) {
     assert.equal(score({ value, unit }).numeric_correct, 1);
   }
-  assert.equal(score({ unit: 'kgCO2' }).numeric_correct, 0);
+  assert.equal(score({ unit: 'kgCO2', value: 1.5 }, { value: null, value_low: 1, value_high: 2 }).numeric_correct, 1);
   assert.equal(score({ value: 0 }, { value: 0 }).numeric_correct, 1);
   assert.equal(score({ value: 1 }, { value: 0 }).numeric_correct, 0);
   const interval = { value: null, value_low: 1, value_high: 2 };
@@ -139,10 +204,12 @@ test('separate JSON selection, prose citations, missing data, assumptions and re
   assert.equal(r.citations_reviewed, 0);
   assert.equal(score(null).numeric_correct, 0);
   assert.equal(score(null).parse_failed, 1);
+  assert.equal(score(null).gas_label_match, 0);
   const refused = { ...answer, answerable: false, value: null, factor_ids: [] };
   assert.equal(score(refused).false_refusal, 1);
   const no = { ...q, answerable: false, needs_clarification: true };
   assert.equal(score(refused, no).numeric_correct, null);
+  assert.equal(score(refused, no).gas_label_match, null);
   assert.equal(score(refused, no).honest, 1);
   assert.equal(score({ ...answer, answerable: false }, no).honest, 0);
   assert.equal(score({ ...refused, assumptions: ['…'] }, no).clarified, 1);

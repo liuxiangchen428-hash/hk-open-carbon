@@ -66,7 +66,7 @@ async function execute({ code, output_limit }) {
     remaining -= take;
   });
   const wasi = new WASI(['python', '-B', '-S', '-X', 'utf8', '-'],
-    ['PYTHONHOME=/', 'PYTHONHASHSEED=0'], [
+    ['PYTHONHOME=/', 'PYTHONHASHSEED=0', 'PYTHON_COLORS=0'], [
       new OpenFile(new File(Buffer.from(code + '\n'), { readonly: true })),
       stream('stdout'), stream('stderr'), new PreopenDirectory('/', root),
     ]);
