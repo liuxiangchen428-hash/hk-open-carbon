@@ -16,7 +16,7 @@ const data = loadData();
 const question = { question: '…', lang: 'zh-Hant' };
 const answer = { answerable: false, value: null, value_low: null, value_high: null, unit: null,
   factor_ids: [], supply_area: null, year: null, activity: null, assumptions: [], needs_clarification: true };
-const fence = (body) => '```json\n' + body + '\n```';
+const fence = (body, language = 'json') => '```' + language + '\n' + body + '\n```';
 const final = { content: fence(JSON.stringify(answer)) };
 const call = (name, args, id = 'first') => ({ tool_calls: [{ name, args, id }] });
 
@@ -60,6 +60,7 @@ test('prompts define the output without pre-filling JSON values or forcing C0 re
   assert.match(system, /true, even if you also ask for clarification/);
   assert.match(system, /Cite platform factor identifiers only if they appear/);
   assert.match(system, /No platform reference material or tools are provided/);
+  assert.match(system, /starts with ```json on its own line, ends with ``` on its own line/);
 });
 
 test('conditions keep reference text identical and expose only the permitted tools', () => {
@@ -85,6 +86,7 @@ test('loop preserves tool requests, replies, errors and terminal clarification',
   const adapter = fake([first, second, final]);
   const row = await runLoop({ question, condition: 'C3', data, adapter });
   assert.equal(row.stopped, 'final');
+  assert.equal(row.fence, 'json');
   assert.deepEqual(row.answer, answer);
   assert.deepEqual(row.tool_calls.map(({ id, name, args }) => ({ id, name, args })),
     [...first.tool_calls, ...second.tool_calls]);
@@ -105,8 +107,41 @@ test('undeclared calls are denied even if requested and rounds are bounded', asy
   assert.equal(r.parse_ok, false);
 });
 
-test('only the last JSON fence is authoritative, without repair or retry', async () => {
-  assert.deepEqual(parseAnswer(fence('{}') + '\n' + final.content).answer, answer);
+test('the last labelled JSON block supplies the answer and fence type', () => {
+  const text = (fence('{}') + '\n' + fence(JSON.stringify(answer), 'JSON')).replaceAll('\n', '\r\n');
+  assert.deepEqual(parseAnswer(text), { parse_ok: true, answer, parse_error: null, fence: 'json' });
+});
+
+test('the last unlabelled JSON object is recorded when no JSON tag is present', async () => {
+  const content = [fence('{}', ''), fence(JSON.stringify(answer), ''), fence('[]', ''), fence('notes', '')].join('\n');
+  const row = await runLoop({ question, condition: 'C0', data, adapter: fake([{ content }]) });
+  assert.equal(row.parse_ok, true);
+  assert.deepEqual(row.answer, answer);
+  assert.equal(row.fence, 'plain');
+});
+
+test('explicit JSON takes precedence over plain blocks in either order', () => {
+  const other = JSON.stringify({ ...answer, year: 2024 });
+  const plain = fence(other, '');
+  for (const text of [plain + '\n' + final.content, final.content + '\n' + plain,
+    [fence(other), plain, final.content, plain].join('\n')]) {
+    assert.equal(parseAnswer(text).fence, 'json');
+    assert.deepEqual(parseAnswer(text).answer, answer);
+  }
+  assert.equal(parseAnswer(plain + '\n' + fence('{')).parse_ok, false);
+});
+
+test('raw JSON, other languages and non-object or incomplete plain blocks are rejected', () => {
+  const raw = JSON.stringify(answer);
+  for (const text of [raw, fence(raw, 'python'), fence('42', ''), fence('[]', ''), fence('{}', ''),
+    '```\n' + raw, fence('pass', 'python') + '\n' + raw + '\n```']) {
+    assert.equal(parseAnswer(text).parse_ok, false);
+    assert.equal(parseAnswer(text).answer, null);
+  }
+  assert.equal(parseAnswer(raw).fence, null);
+});
+
+test('invalid final JSON fails without repair or retry', async () => {
   for (const text of ['no fence', fence('{'), fence('{}'), final.content + '\n' + fence('{'),
     final.content + '\n```json\n{']) {
     assert.equal(parseAnswer(text).parse_ok, false);

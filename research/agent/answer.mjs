@@ -14,19 +14,37 @@ function validFields(a) {
 }
 
 export function parseAnswer(text) {
-  const fail = (parse_error) => ({ parse_ok: false, answer: null, parse_error });
-  const start = [...text.matchAll(/^[ \t]*```json[ \t]*\r?$/gim)].at(-1);
-  if (!start) return fail('Missing json fence');
-  const tail = text.slice(start.index + start[0].length);
-  const end = tail.search(/^[ \t]*```[ \t]*\r?$/m);
-  if (end < 0) return fail('Unclosed json fence');
-  let answer;
-  try { answer = JSON.parse(tail.slice(0, end)); }
-  catch { return fail('Invalid JSON'); }
-  if (!validFields(answer) || !flags(answer) || !strings(answer.assumptions)) {
-    return fail('Missing or invalid answer fields');
+  const fail = (parse_error, fence = null) => ({ parse_ok: false, answer: null, parse_error, fence });
+  // Pair all fences so another language's closing line cannot open a plain block.
+  let open, json, plain;
+  for (const line of text.matchAll(/^[ \t]*```([^`\r\n]*)$/gm)) {
+    const language = line[1].trim().toLowerCase();
+    if (!open) {
+      open = { language, start: line.index + line[0].length };
+    } else if (!language) {
+      const body = text.slice(open.start, line.index);
+      if (open.language === 'json') json = body;
+      else if (!open.language && json === undefined) {
+        try {
+          const value = JSON.parse(body);
+          if (object(value)) plain = value;
+        } catch { /* An unlabelled block can contain arbitrary text. */ }
+      }
+      open = undefined;
+    }
   }
-  return { parse_ok: true, answer, parse_error: null };
+  if (open?.language === 'json') return fail('Unclosed json fence', 'json');
+  if (json === undefined && !plain) return fail('Missing json fence');
+  const fence = json === undefined ? 'plain' : 'json';
+  let answer = plain;
+  if (fence === 'json') {
+    try { answer = JSON.parse(json); }
+    catch { return fail('Invalid JSON', fence); }
+  }
+  if (!validFields(answer) || !flags(answer) || !strings(answer.assumptions)) {
+    return fail('Missing or invalid answer fields', fence);
+  }
+  return { parse_ok: true, answer, parse_error: null, fence };
 }
 
 export const massPattern = /^(kg|g|t)(CO2e|CO2|CH4|N2O|HFC|PFC|SF6)$/;

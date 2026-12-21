@@ -51,7 +51,11 @@ Copy the example to the ignored `research/models.json` or pass `--config`. Each 
 
 題目為 UTF-8 JSONL，每行一個物件，不可重複編號或有空行。每題包含 `id, type, difficulty, lang, question, answerable, needs_clarification, gold, notes`。類型 A–H，難度 1–3，語言 zh-Hant、zh-Hans 或 en。標準答案欄位為 `value, value_low, value_high, unit, tolerance_rel, factor_ids, supply_area, year, activity`。沒有數值的欄位填 null，沒有系數時填空陣列。只傳題目文字給模型。
 
-Input is UTF-8 JSONL with one unique ID per line and the fields listed above. Numeric gold is either a point or both interval endpoints, with a mass unit and relative tolerance. Activity is null or an amount/unit object. Invalid records abort the entire batch. Only the question text is sent as user content. The base prompt defines the final JSON. The last fenced json block is parsed once without repair.
+Input is UTF-8 JSONL with one unique ID per line and the fields listed above. Numeric gold is either a point or both interval endpoints, with a mass unit and relative tolerance. Activity is null or an amount/unit object. Invalid records abort the entire batch. Only the question text is sent as user content. The base prompt defines the final JSON.
+
+解析器優先採用最後一個標記為 `json` 的程式碼區塊。只有未提供此標記時，才採用最後一個含 JSON 物件的無標記區塊。兩者都須通過相同的欄位檢查。
+
+The last block labelled `json` takes precedence, even if malformed. Only when that label is absent does the parser select the last unlabelled block containing a JSON object. Both paths validate the same fields without repair. Each run records `fence` as `json`, `plain`, or null if no block was selected.
 
 ## 實驗條件 / Conditions
 
