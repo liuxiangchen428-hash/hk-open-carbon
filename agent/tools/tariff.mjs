@@ -26,7 +26,13 @@ export function usageForBill(tariff, amount) {
   const parts = Array.isArray(tariff) ? tariff : [tariff];
   const cost = (q) => parts.reduce((sum, t) => sum + charge(t, q), 0);
   const floor = cost(0);
-  const flat = amount <= floor;
+  if (amount < floor) {
+    return {
+      status: 'not_available',
+      reason: 'The bill is below the minimum charge and may include subsidies or concessions. Usage cannot be inferred.',
+    };
+  }
+  const flat = amount === floor;
 
   // Compute the right limit at the exact threshold using the next rebate band.
   // A small arbitrary increment in usage would distort this comparison.
@@ -65,10 +71,8 @@ export function usageForBill(tariff, amount) {
     else hi = mid;
   }
   if (flat) {
-    const reason = amount < floor
-      ? 'The amount is below the minimum. This range describes the minimum charge, not an exact match.'
-      : 'The same minimum charge applies throughout this usage range.';
-    return { status: 'range', usage_low: 0, usage_high: lo, reason };
+    return { status: 'range', usage_low: 0, usage_high: lo,
+      reason: 'The same minimum charge applies throughout this usage range.' };
   }
   const usage = lo + (hi - lo) / 2;
   return { status: 'ok', usage, check: cost(usage) };

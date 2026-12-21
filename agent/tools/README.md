@@ -42,9 +42,9 @@ Each named export in `tools.mjs` also accepts `(args, data)`. The tools use no c
 
 ## 帳單解讀 / Interpreting bills
 
-未填帳期時採用價目表計費期。帳期不同時假設各月用量平均，先按比例換算金額，再將用量及復算金額 `check` 換回整張帳單。低於或等於最低收費時，`range` 只給上下限。低於最低收費的金額無法精確匹配。中電回贈跳級造成的缺口會回傳分界用量，`notes` 說明差額。港燈最低收費未錄入。平台只有現行價目，不計政府補貼、回贈或優惠，中電節能回贈除外。
+未填帳期時採用價目表計費期。帳期不同時假設各月用量平均，先按比例換算金額，再將用量及復算金額 `check` 換回整張帳單。若換算後的金額低於最低收費，帳單可能含補貼或優惠，工具回傳 `not_available`，不估算用量。金額恰好等於最低收費時，`range` 只給用量上下限。中電回贈跳級造成的缺口會回傳分界用量，`notes` 說明差額。港燈最低收費未錄入。平台只有現行價目，不計政府補貼、回贈或優惠，中電節能回贈除外。
 
-Omitted durations default to the tariff period. Different periods assume uniform monthly usage. The amount is normalised first, then usage and the recalculated charge (`check`) are scaled back to the whole bill. At or below the minimum, `range` gives only the bounds for the minimum charge. Smaller amounts have no exact match. CLP rebate gaps return the threshold usage with a note explaining why the check differs. The HK Electric minimum is unavailable. Only current tariffs are available. Subsidies, rebates and concessions are excluded except for the CLP Energy Saving Rebate.
+Omitted durations default to the tariff period. Different periods assume uniform monthly usage. The amount is normalised first, then usage and the recalculated charge (`check`) are scaled back to the whole bill. A normalised bill below the minimum may include subsidies or concessions. The tool returns `not_available` without a usage estimate. At the exact minimum, `range` gives the usage bounds. CLP rebate gaps return the threshold usage with a note explaining why the check differs. The HK Electric minimum is unavailable. Only current tariffs are available. Subsidies, rebates and concessions are excluded except for the CLP Energy Saving Rebate.
 
 ## 工具定義與測試 / Definitions and tests
 

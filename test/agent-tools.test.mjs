@@ -32,8 +32,32 @@ test('HK Electric press release example, both directions', () => {
   assert.match(r.notes.join(' '), /minimum charge/);
 });
 
-test('flat charges give an interval only, even below the initial charge', () => {
-  for (const [key, amount, months] of [[clp, 40, 2], ['towngas', 31, 1], ['towngas', 30, 1]]) {
+test('bills below the minimum cannot establish a usage range', () => {
+  for (const [key, amount, months] of [[clp, 30, 2], [clp, 39.99, 2], ['towngas', 30, 1],
+    [clp, 19.99, 1], ['towngas', 61.99, 2]]) {
+    const r = bill(key, amount, months);
+    assert.equal(r.status, 'not_available');
+    assert.match(r.reason, /below the minimum charge.*subsidies or concessions.*cannot be inferred/i);
+    assert.equal(r.tariff.source, data.tariffs[key].source);
+    assert.equal(r.bill_months_used, months);
+    assert.match(r.notes.join(' '), /no historical/);
+    for (const field of ['usage', 'usage_low', 'usage_high', 'usage_per_month', 'usage_units', 'check']) {
+      assert.ok(!(field in r));
+    }
+  }
+});
+
+test('only the exact minimum gives a range after billing period conversion', () => {
+  for (const [key, amount, months] of [[clp, 20, 1], ['towngas', 62, 2]]) {
+    const r = bill(key, amount, months);
+    assert.equal(r.status, 'range');
+    near(r.usage_high, bill(key, charge(data.tariffs[key], 0)).usage_high * months / r.period_months);
+    assert.equal(bill(key, amount + 0.01, months).status, 'ok');
+  }
+});
+
+test('flat charges give an interval only at the minimum', () => {
+  for (const [key, amount, months] of [[clp, 40, 2], ['towngas', 31, 1]]) {
     const r = bill(key, amount, months);
     const t = data.tariffs[key];
     assert.equal(r.status, 'range');
@@ -108,6 +132,19 @@ test('no unreviewed or incomplete tariff, no invented conversion', () => {
     assert.equal(bill(key, 40, 1, copy).status, 'not_available');
   }
   assert.equal(calc(methane, 1, 'MJ', copy).status, 'not_available');
+});
+
+test('all simplified district names resolve with or without the district suffix', () => {
+  const names = {
+    A: '中西', B: '湾仔', C: '东', D: '南', E: '油尖旺', F: '深水埗', G: '九龙城',
+    H: '黄大仙', J: '观塘', K: '荃湾', L: '屯门', M: '元朗', N: '北', P: '大埔',
+    Q: '西贡', R: '沙田', S: '葵青', T: '离岛',
+  };
+  for (const { code } of data.districts) {
+    const name = names[code];
+    assert.deepEqual(area(name), area(code), name);
+    assert.deepEqual(area(name + '区'), area(code), name + '区');
+  }
 });
 
 test('district codes, full names, aliases and the Lamma exception', () => {
@@ -205,6 +242,21 @@ test('changing snapshot values changes results without modifying the original', 
   f.status = 'draft';
   assert.equal(calc(hkeId, 1, 'kWh', copy).status, 'not_available');
   assert.deepEqual(runTool('search_factors', { query: hkeId }, copy).results, []);
+});
+
+test('tool schemas use simple object roots and get_factor enforces exclusivity at runtime', () => {
+  for (const { name, parameters } of schemas) {
+    assert.deepEqual(Object.keys(parameters).sort(),
+      ['additionalProperties', 'properties', 'required', 'type'], name);
+  }
+  const params = schemas.find((s) => s.name === 'get_factor').parameters;
+  assert.deepEqual(params.required, []);
+  const series = 'hk.energy.electricity.hke';
+  for (const args of [{}, { series }, { year: 2024 }, { id: hkeId, series },
+    { id: hkeId, series, year: 2024 }]) {
+    assert.equal(get(args).status, 'error');
+  }
+  assert.deepEqual(get({ id: hkeId }), get({ series, year: 2024 }));
 });
 
 test('schemas, deterministic dispatch and serialisable input snapshot', () => {

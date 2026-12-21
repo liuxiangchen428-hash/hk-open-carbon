@@ -2,9 +2,11 @@
 # Keys identify the source district. Unchanged names need no alias.
 districts:
   B: 湾仔   # B 灣仔區
+  C: 东     # C 東區
   G: 九龙城 # G 九龍城區
   H: 黄大仙 # H 黃大仙區
   J: 观塘   # J 觀塘區
+  K: 荃湾   # K 荃灣區
   L: 屯门   # L 屯門區
   Q: 西贡   # Q 西貢區
   T: 离岛   # T 離島區

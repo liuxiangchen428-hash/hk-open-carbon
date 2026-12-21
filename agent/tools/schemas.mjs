@@ -3,22 +3,18 @@ const text = { type: 'string', minLength: 1, pattern: '\\S' };
 const positive = { type: 'number', exclusiveMinimum: 0 };
 export const utilities = ['electricity-clp', 'electricity-hke', 'towngas', 'water'];
 
-function define(name, purpose, properties, required = [], extra = {}) {
+function define(name, purpose, properties, required = []) {
   return {
     name, description: `${purpose} ${policy}`,
-    parameters: { type: 'object', properties, required, additionalProperties: false, ...extra },
+    parameters: { type: 'object', properties, required, additionalProperties: false },
   };
 }
 
 export const schemas = [
   define('search_factors', 'Find reviewed series and available years by keyword, category prefix or region.',
     { query: text, category: text, region: text }),
-  define('get_factor', 'Look up a reviewed factor with its source by exact id or by series and year. Use latest only when requested.',
-    { id: text, series: text, year: { anyOf: [{ type: 'integer' }, { const: 'latest' }] } },
-    [], { oneOf: [
-      { required: ['id'], not: { anyOf: [{ required: ['series'] }, { required: ['year'] }] } },
-      { required: ['series', 'year'], not: { required: ['id'] } },
-    ] }),
+  define('get_factor', 'Look up a reviewed factor and its source. Provide either id alone or both series and year, never both forms. Use latest only when requested.',
+    { id: text, series: text, year: { anyOf: [{ type: 'integer' }, { const: 'latest' }] } }),
   define('resolve_supply_area', 'Identify the electricity supplier from a recognised district or named supply area.',
     { place: text }, ['place']),
   define('estimate_usage_from_bill', 'Estimate total usage from a residential bill in Hong Kong dollars. Water includes sewage. Report ranges, gaps and assumptions.',

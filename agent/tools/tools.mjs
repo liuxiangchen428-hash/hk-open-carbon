@@ -145,13 +145,13 @@ export function estimate_usage_from_bill(args, data) {
   const amount = months === period ? amount_hkd : amount_hkd * period / months;
   if (!positive(amount)) return { ...error('Period amount is outside the numeric range.'), notes };
   const result = usageForBill(parts, amount);
-  if (result.status === 'error') return { ...result, notes };
   const scale = (n) => months === period ? n : n * months / period;
   const meta = {
     unit: t.unit, bill_months_used: months, period_months: period, assumptions, notes,
     tariff: citation(data, utility),
     ...(utility === 'water' && { sewage_tariff: citation(data, 'sewage') }),
   };
+  if (result.status !== 'ok' && result.status !== 'range') return { ...meta, ...result };
   if (result.status === 'range') {
     const high = scale(result.usage_high);
     if (!Number.isFinite(high)) return { ...error('Usage is outside the numeric range.'), notes };
