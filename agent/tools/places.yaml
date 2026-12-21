@@ -1,0 +1,22 @@
+# Only spelling variants of data/map/hk-districts.json#districts.
+# Keys identify the source district. Unchanged names need no alias.
+districts:
+  B: 湾仔   # B 灣仔區
+  G: 九龙城 # G 九龍城區
+  H: 黄大仙 # H 黃大仙區
+  J: 观塘   # J 觀塘區
+  L: 屯门   # L 屯門區
+  Q: 西贡   # Q 西貢區
+  T: 离岛   # T 離島區
+
+# Each named area below is explicitly listed in data/map/map.yaml#supply_areas.source_note.
+areas:
+  - { name: 港島, area: HK-HKE, aliases: [港岛, 香港島, 香港岛, Hong Kong Island] } # 港島 / Hong Kong Island
+  - { name: 鴨脷洲, area: HK-HKE, aliases: [鸭脷洲, Ap Lei Chau] } # 鴨脷洲 / Ap Lei Chau
+  - { name: 南丫島, area: HK-HKE, aliases: [南丫岛, Lamma, Lamma Island] } # 南丫島 / Lamma
+  - { name: 九龍, area: HK-CLP, aliases: [九龙, Kowloon] } # 九龍 / Kowloon
+  - { name: 新界, area: HK-CLP, aliases: [New Territories, The New Territories] } # 新界 / New Territories
+
+# Ambiguity only. No territory-wide supplier is assigned.
+islands: T # map.yaml#supply_areas.source_note: Islands District except Lamma
+territory: [香港, Hong Kong] # Both supply areas in map.yaml#supply_areas
