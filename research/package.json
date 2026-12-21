@@ -7,7 +7,11 @@
     "postinstall": "node setup.mjs"
   },
   "runtime": {
-    "url": "https://raw.githubusercontent.com/simonw/micropython-wasm/5e79a4f2443a257d2ae38da957d1f99f54650efd/micropython_wasm/artifacts/micropython-wasi.wasm",
-    "sha256": "1c054a4d21d4a6589bc568821ebf562889988ddaaf8a17a2e2985a56cf228051"
+    "url": "https://github.com/brettcannon/cpython-wasi-build/releases/download/v3.14.11/python-3.14.11-wasi_sdk-24.zip",
+    "sha256": "b14b2a33a64ab8b48cc21ab0fcc87d6164de8b60edb174d75a031ccea5112a81"
+  },
+  "dependencies": {
+    "@bjorn3/browser_wasi_shim": "0.4.2",
+    "fflate": "0.8.2"
   }
 }
