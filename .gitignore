@@ -4,3 +4,6 @@ dist/
 .cache/
 site-dist/
 .video/
+research/runs/
+research/models.json
+research/.runtime/

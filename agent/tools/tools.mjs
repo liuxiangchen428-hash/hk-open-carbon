@@ -16,7 +16,7 @@ export function search_factors(args, data) {
   if (!only(args, ['query', 'category', 'region']) || !Object.values(args).every(nonempty)) {
     return error('Expected optional non-empty query, category and region strings.');
   }
-  const needle = args.query?.trim().toLowerCase();
+  const terms = args.query?.trim().toLowerCase().split(/\s+/) ?? [];
   const groups = new Map();
   for (const f of data.factors) {
     if (!reviewed(f)) continue;
@@ -30,15 +30,16 @@ export function search_factors(args, data) {
     const matches = rows.some((f) =>
       (!args.category || f.category.startsWith(args.category.trim())) &&
       (!args.region || f.region === args.region.trim()) &&
-      (!needle || [f.id, f.name['zh-Hant'], f.name.en, f.category, ...(f.tags ?? [])]
-        .some((s) => s.toLowerCase().includes(needle))));
+      terms.every((term) => [f.id, f.name['zh-Hant'], f.name.en, f.category, ...(f.tags ?? [])]
+        .some((s) => s.toLowerCase().includes(term))));
     if (!matches) continue;
     const { id, name, category, unit, gas, region } = rows.sort(byYear).at(-1);
     results.push({ series, name, category, unit, gas, region,
       available_years: rows.map((f) => f.year), latest_id: id });
   }
   results.sort((a, b) => compare(a.category, b.category) || compare(a.series, b.series));
-  return { status: 'ok', results: results.slice(0, 20) };
+  const total = results.length;
+  return { status: 'ok', results: results.slice(0, 20), total, truncated: total > 20 };
 }
 
 function factorDetails(f) {
@@ -172,6 +173,8 @@ export function estimate_usage_from_bill(args, data) {
     ...(utility === 'towngas' && { usage_units: usage / t.mj_per_unit }) };
 }
 
+const display = (n) => String(Number(n.toPrecision(12)));
+
 export function calculate_emissions(args, data) {
   if (!only(args, ['factor_id', 'activity_amount', 'activity_unit']) ||
       !nonempty(args.factor_id) || !nonempty(args.activity_unit) ||
@@ -182,7 +185,7 @@ export function calculate_emissions(args, data) {
   if (factor.status !== 'ok') return factor;
   const [unit, expected] = factor.unit.split('/');
   let amount = args.activity_amount;
-  let activity = `${amount} ${args.activity_unit}`;
+  let activity = `${display(amount)} ${args.activity_unit}`;
   const extra = {};
   if (args.activity_unit !== expected) {
     if (args.activity_unit !== 'MJ' || expected !== 'unit' || !factor.id.startsWith('hk.energy.town-gas.')) {
@@ -204,7 +207,7 @@ export function calculate_emissions(args, data) {
     extra.notes = ['The platform data has no numeric GWP for this conversion. Only gas mass is reported, without conversion to CO2e.'];
   }
   return { status: 'ok', emissions, unit, emissions_kg, gas, gwp, factor, ...extra,
-    formula: `${activity} × ${factor.value_text} ${factor.unit} = ${emissions} ${unit}` };
+    formula: `${activity} × ${factor.value_text} ${factor.unit} = ${display(emissions)} ${unit}` };
 }
 
 const tools = { search_factors, get_factor, resolve_supply_area, estimate_usage_from_bill, calculate_emissions };

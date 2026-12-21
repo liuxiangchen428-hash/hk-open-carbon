@@ -1,0 +1,17 @@
+{
+  "name": "hk-carbon-research",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "postinstall": "node setup.mjs"
+  },
+  "runtime": {
+    "url": "https://github.com/brettcannon/cpython-wasi-build/releases/download/v3.14.11/python-3.14.11-wasi_sdk-24.zip",
+    "sha256": "b14b2a33a64ab8b48cc21ab0fcc87d6164de8b60edb174d75a031ccea5112a81"
+  },
+  "dependencies": {
+    "@bjorn3/browser_wasi_shim": "0.4.2",
+    "fflate": "0.8.2"
+  }
+}

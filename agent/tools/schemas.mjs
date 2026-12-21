@@ -11,7 +11,7 @@ function define(name, purpose, properties, required = []) {
 }
 
 export const schemas = [
-  define('search_factors', 'Find reviewed series and available years by keyword, category prefix or region.',
+  define('search_factors', 'Find reviewed series and years by category prefix, region or space-separated English or Traditional Chinese keywords. All terms must match. Narrow truncated searches.',
     { query: text, category: text, region: text }),
   define('get_factor', 'Look up a reviewed factor and its source. Provide either id alone or both series and year, never both forms. Use latest only when requested.',
     { id: text, series: text, year: { anyOf: [{ type: 'integer' }, { const: 'latest' }] } }),
