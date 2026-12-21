@@ -26,13 +26,13 @@ export function usageForBill(tariff, amount) {
   const parts = Array.isArray(tariff) ? tariff : [tariff];
   const cost = (q) => parts.reduce((sum, t) => sum + charge(t, q), 0);
   const floor = cost(0);
-  if (amount < floor) {
+  const flat = Math.abs(amount - floor) <= Number.EPSILON * Math.max(amount, floor);
+  if (!flat && amount < floor) {
     return {
       status: 'not_available',
       reason: 'The bill is below the minimum charge and may include subsidies or concessions. Usage cannot be inferred.',
     };
   }
-  const flat = amount === floor;
 
   // Compute the right limit at the exact threshold using the next rebate band.
   // A small arbitrary increment in usage would distort this comparison.

@@ -1,0 +1,90 @@
+# 香港碳核算實驗 / Hong Kong carbon accounting experiments
+
+這個目錄供離線研究使用。網站和 Worker 不會載入這套程式。只有批量命令的非預演模式會向已選的模型服務商傳送問題。請只使用獲准用於測試的資料，保留題目檔、模型設定和輸出在版本控制以外。
+
+This research harness runs separately from the site and Worker. Live batches send questions to the configured providers. Keep question files, local model settings and transcripts out of Git. Tests use placeholders, scripted models and fake HTTP responses.
+
+## 安裝與檢查 / Install and check
+
+在倉庫根目錄使用 Node.js 22 和 Git。Windows PowerShell 和 GitHub Actions 使用相同指令。
+From the repository root, use Node.js 22 and Git. Windows PowerShell and CI use the same commands.
+
+```sh
+npm ci
+npm ci --prefix research
+npm run validate
+npm test
+```
+
+安裝時需要網絡。第二步會下載鎖定的 CPython 3.14.11 WASI 發行檔，依 `research/package.json` 核對 SHA-256，儲存至 `research/.runtime/`。測試毋須連網或密鑰。刪除執行環境後請重跑第二步。
+
+Installation needs network access. The research install downloads the [CPython WASI build](https://github.com/brettcannon/cpython-wasi-build/releases/tag/v3.14.11) and checks its SHA-256. Tests run offline without credentials. Reinstall the research dependencies if the local runtime is removed.
+
+## 開發題試跑 / Development smoke test
+
+以下例子由根目錄執行。先預演，再由維護者決定是否付費執行。金鑰只放在環境變數，例如 `OPENAI_API_KEY`。切勿把密鑰放進設定檔、網址或命令參數。範例型號僅供接線測試，未選定研究模型或價格。
+
+Run the preview first. Only the maintainer should run a paid smoke test, by removing `--dry-run` after setting the relevant environment variable. Model IDs are examples, not the study roster. Never put a secret in the command, config or URL.
+
+```sh
+node research/run.mjs --questions ../05_开发题/dev.jsonl --ids dev-A-001,dev-A-002 --config research/models.example.json --models openai-example --conditions C0,C1,C2,C3 --repeats 1 --out research/runs/smoke --dry-run
+```
+
+實際執行後，使用相同的題目檔及提交版本評分。
+After the live run, score against the same file and Git commit.
+
+```sh
+node research/score.mjs --runs research/runs/smoke --questions ../05_开发题/dev.jsonl --out research/runs/smoke/scores
+```
+
+## 設定與資料 / Configuration and data
+
+複製 `models.example.json` 至已忽略的 `research/models.json`，或指定 `--config`。每個模型需有完整 HTTPS 端點、模型名、介面及環境變數名。溫度預設為零。若模型不支援，請設 `supports_temperature: false`，程式會省略該參數並記錄 null，表示供應商預設值未知。遇到 429 或 5xx 最多重試五次。為避免洩漏認證資料，錯誤紀錄只保留狀態和重試資料。
+
+Copy the example to the ignored `research/models.json` or pass `--config`. Each entry names an adapter, full HTTPS endpoint, provider model ID and key environment variable. The default requested temperature is zero. Disable it explicitly for models that require provider defaults. Null means no temperature was sent. Rate limits and server errors get up to five retries. Transport errors and HTTP bodies never go to the transcript.
+
+- `openai-compatible` 使用 Chat Completions 格式。 / Uses Chat Completions, including compatible DashScope, DeepSeek and OpenRouter endpoints. Set `token_field` to `max_tokens` or `max_completion_tokens`. Responses-only models need another adapter.
+- `anthropic` 使用 Messages 格式。 / Uses a separate system field, content blocks and grouped tool results. Input totals include reported cache reads and writes. Cost estimates use uniform input/output rates, without cache discounts or tiered prices.
+- `usd_per_million.input` 及 `output` 由維護者填寫。未填時只計 token。 / Supply USD per million input and output tokens. Missing prices produce null costs. Dry-run bounds also require `max_input_tokens`, the provider input ceiling per call. The estimate assumes that ceiling and `max_tokens` on every round. It excludes failed requests and provider-specific charges.
+- `--max-cost-usd` 須有價格，按每次回覆記帳，達到上限後停止下一次呼叫。 / A spend limit requires prices and serialises requests. One response may cross the cap. Missing usage stops a budgeted run. A charge incurred before an interrupted response cannot be recovered from the API.
+- `--models`、`--conditions`、`--ids` 用逗號分隔。 / Use comma-separated selections. Defaults are the four main conditions, three repeats, one concurrent job and ten model rounds. Set `--concurrency` to change parallelism, and configure `max_rounds`, `max_tokens`, `timeout_ms`, `python.timeout_ms` and `python.output_limit` per model.
+
+題目為 UTF-8 JSONL，每行一個物件，不可重複編號或有空行。每題包含 `id, type, difficulty, lang, question, answerable, needs_clarification, gold, notes`。類型 A–H，難度 1–3，語言 zh-Hant、zh-Hans 或 en。標準答案欄位為 `value, value_low, value_high, unit, tolerance_rel, factor_ids, supply_area, year, activity`。沒有數值的欄位填 null，沒有系數時填空陣列。只傳題目文字給模型。
+
+Input is UTF-8 JSONL with one unique ID per line and the fields listed above. Numeric gold is either a point or both interval endpoints, with a mass unit and relative tolerance. Activity is null or an amount/unit object. Invalid records abort the entire batch. Only the question text is sent as user content. The base prompt defines the final JSON. The last fenced json block is parsed once without repair.
+
+## 實驗條件 / Conditions
+
+| 組別 / Condition | 資料 / Reference | 工具 / Tools |
+| --- | --- | --- |
+| C0 | 無 / None | 無 / None |
+| C1 | 系數、價目、供電區 / Retrieved factors, tariffs and supply areas | 無 / None |
+| C2 | 與 C1 逐字相同 / Identical to C1 | `run_python` |
+| C3 | 無 / None | 平台五個工具 / All platform tools |
+| C3-no-bill | 完整價目 / Same tariff text | 除帳單反推外 / All except bill inversion |
+| C3-no-supply | 無 / None | 除供電區外 / All except supply lookup |
+
+消融只選相關題目。用 `--ids` 指定預先確定的題目清單，分開輸出，並在同一清單上跑 C3 作比較。不依標準答案猜測適用題。
+For ablations, explicitly select the relevant IDs or supply a prefiltered file. Use a separate output directory and include C3 on the same subset. The harness does not infer eligibility from gold. C1 uses the existing Worker retrieval and formatting functions. The experimental system prompt differs from production.
+
+## Python 隔離及限制 / Python isolation and limits
+
+每次工具呼叫都建立新子程序，在 WebAssembly 中運行 CPython，僅提供記憶體內的標準庫與輸入輸出。沒有掛載主機目錄，不傳遞主機環境，沒有 JS 橋接或網絡。預設十秒包含啟動時間，超時強制終止子程序。標準輸出與錯誤共用 8192 位元組上限，截斷時標記 `truncated`。程式碼上限 64 KiB。
+
+Each call starts a fresh process and a verified CPython WASI image. The WASI shim exposes only an in-memory standard library and streams. No host filesystem, JS bridge, inherited keys or network sockets are provided. The default ten seconds include startup. The parent kills and waits for a timed-out process. Output is limited across both streams. WebAssembly linear memory is capped at 128 MiB. This is not an operating-system security certification.
+
+已測試 math、decimal、fractions、statistics、json。不能安裝套件，沒有 NumPy 或 pandas，依賴主機程序、網絡或原生擴充的程式無法照常運行。比較時應另外檢查逾時、缺少模組及截斷對 C2 的影響。
+Tests exercise common arithmetic and statistics modules. No pip installation, NumPy, pandas, external processes or general native extensions. Report C2 timeouts, missing modules and truncation separately when interpreting differences.
+
+## 續跑及評分 / Resume and scoring
+
+以相同輸入和目錄重跑。請勿同時啟動兩個寫入相同目錄的程序。按一次 Ctrl+C 會讓進行中的組合完成。紀錄按題目、模型、條件、重複次序排列。題目、提示、模型設定、程式提交或實驗選項改變時須另開目錄。
+
+Rerun with the same inputs and directory. Keep a single writer per directory. Ctrl+C stops scheduling and lets active jobs finish. The log is ordered by question, model, condition and repeat. Only concurrency and budget may change on resume. An API error or parse failure is a recorded outcome. Never rerun selectively to improve results.
+
+- `meta.json` 保存版本、雜湊、設定及各次執行時段。 / Commit, input and prompt hashes, model settings and session history.
+- `runs.jsonl` 每組合一行，`pending/` 保存未完成的工具回合。 / One record per combination, plus checkpoints after tool rounds. A torn last line is ignored on recovery. Do not publish raw logs without review.
+- `details.csv` 逐次評分。 / Per-run scores. Convert g, kg and t to kg without changing gas identity. A point inside the gold interval has zero error. Outside, compare to the nearest endpoint. For an interval response use the worse endpoint error. A nonzero value against zero fails and has undefined relative error.
+- `summary.csv` 及 `by_type_difficulty.csv` 列出樣本數、平均、重複間標準差及誤差分位數。 / Blank means not applicable. Each metric reports its denominator. Standard deviations are sample deviations of repeat means. Median and p90 use linear interpolation on finite relative errors. Failed parses count against answerable numeric accuracy.
+- `resources.csv` 彙整用量、費用及耗時。 / Token, cost and elapsed-time totals and averages. Totals are blank if any required value is missing.
+- 結構化答案決定系數選擇。正文與 JSON 另查編號是否存在及通過審核。 / Factor selection uses the JSON list. Full-text citation checks count distinct unreviewed or unknown IDs. They cannot establish whether a quoted coefficient value matches the ID without a structured ID/value pair. Check that separately during manual review.

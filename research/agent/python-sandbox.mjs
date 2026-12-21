@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { binary, verified } from '../setup.mjs';
 
 export const pythonTool = {
-  name: 'run_python', description: 'Run a fresh, isolated CPython (WASI) calculation. Print the result. No network, files or host APIs.',
+  name: 'run_python', description: 'Run a fresh, isolated CPython (WASI) calculation. Print the result. No network, host files, external packages or JavaScript.',
   parameters: { type: 'object', properties: { code: { type: 'string' } },
     required: ['code'], additionalProperties: false },
 };

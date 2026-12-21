@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { run_python } from '../research/agent/python-sandbox.mjs';
+import { runLoop } from '../research/agent/loop.mjs';
+import { fake } from '../research/agent/adapters/fake.mjs';
+import { loadData } from '../agent/tools/load-node.mjs';
 
 test('isolated Python supports arithmetic and bounds output', async () => {
   const r = await run_python('print(1+1)');
@@ -26,7 +29,15 @@ test('guest cannot read or write host files, use network, or bridge to JS', asyn
 });
 
 test('a runaway calculation is killed and the next process is fresh', async () => {
-  const r = await run_python('while True: pass', { timeout_ms: 500 });
+  const r = await run_python('while True: pass', { timeout_ms: 3000 });
   assert.equal(r.timed_out, true);
   assert.equal((await run_python('print(1+1)')).stdout, '2\n');
+});
+
+test('C2 passes standard Python output to the scripted model', async () => {
+  const code = "from decimal import Decimal\nprint(Decimal('0.1') + Decimal('0.2'))";
+  const adapter = fake([{ tool_calls: [{ name: 'run_python', args: { code }, id: 'p' }] }, { content: '…' }]);
+  const r = await runLoop({ adapter, question: { question: '…', lang: 'en' }, condition: 'C2', data: loadData() });
+  assert.equal(r.tool_calls[0].result.stdout, '0.3\n');
+  assert.deepEqual(JSON.parse(adapter.requests[1].messages.at(-1).content), r.tool_calls[0].result);
 });
