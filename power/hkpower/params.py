@@ -1,6 +1,7 @@
 """Section 5. Calibration is independent of the evaluation year."""
 import math
 from statistics import fmean
+from typing import NamedTuple
 
 from . import assumptions as a
 from .data import HOURS, Unavailable
@@ -163,12 +164,45 @@ def pollution(r, c, period, pollutant):
     return g, k, get(c, "LAMMA", "cap_")
 
 
-def implied(r, c, period, demand):
+class Intake(NamedTuple):
+    """Available zero-carbon energy and signed offsets by station, in GWh."""
+    z: float = 0.
+    cp: float = 0.
+    bp: float = 0.
+    lamma: float = 0.
+
+
+def intake(r, c, period, mw):
+    z = mw * a.ZERO[0] * (HOURS / 1000)
+    if period != "2030+":
+        return Intake(z)
+    if c == "HKE":
+        return Intake(z, lamma=z)
+    x = z - r(c, "plan_zero_carbon_import", period="2030-2031")
+    cp = r(c, "cap_ref_intake", plant="CP", period=period)
+    bp = r(c, "cap_ref_intake", plant="BP", period=period)
+    ratio = cp / (cp + bp)
+    return Intake(z, cp=ratio * x, bp=(1 - ratio) * x)
+
+
+def lamma_cap(r, period, kind, cap, adjustment):
+    # The early period has no combined Lamma factor and no intake correction.
+    if not adjustment.lamma:
+        return cap
+    return cap - adjustment.lamma * r("HKE", "unit_ef_" + kind, plant="LAMMA", period=period)
+
+
+def implied(r, c, period, demand, zero_mw=0):
+    adjustment = intake(r, c, period, zero_mw)
     limits = []
     for pollutant in POLLUTANTS:
         g, k, cap = pollution(r, c, period, pollutant)
-        limits.append(cap / k if c == "CLP" else (cap - g * demand) / (k - g))
-    return min(limits)
+        if c == "CLP":
+            limits.append(cap / k)
+        else:
+            cap = lamma_cap(r, period, pollutant, cap, adjustment)
+            limits.append((cap - g * (demand - adjustment.z)) / (k - g))
+    return max(0., min(limits) - adjustment.cp)
 
 
 def utilisation(r, c):
@@ -187,4 +221,5 @@ def limit(r, c, y, p, demand):
         return actual(r, c, y), "actual"
     if y == 2021:
         raise Unavailable("2021 has no caps. Use actual, none or a direct coal limit.")
-    return implied(r, c, p["cap_period"], demand) * utilisation(r, c), "caps"
+    bound = implied(r, c, p["cap_period"], demand, p["zero_carbon_add_mw"])
+    return bound * utilisation(r, c), "caps"

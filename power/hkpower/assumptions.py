@@ -26,6 +26,18 @@ GAS_PROXY = assume("proxy", "2024-2025", "港燈燃氣借用龍鼓灘係數，�
 assume("single_bus", True, "不計備用、啟停、網絡限制或互聯",
        "No reserves, commitment, network limits or interconnection.")
 assume("utilisation", [2022, 2023], "上限歷史使用率不變", "Keep historical cap utilisation fixed.")
+assume("local_renewables", "actual = planned", "本地可再生能源實際接收量等於上限公式的預計值",
+       "Local renewable intake matches the cap formula's projection.")
+assume("clean_intake", "2030+", "自 2030 年起，新增零碳輸入全數計作上限公式的清潔能源",
+       "From 2030 all additional zero-carbon imports count as clean energy in the cap formula.")
+assume("coal_oil", "combined calibration", "港燈合併煤及燃油用量校準煤的排放係數",
+       "Calibrate the HKE coal factor using combined coal and oil consumption.")
+assume("hke_renewables", "gas and coal", "港燈總輸出中少於 0.2% 的可再生能源視作燃氣和燃煤發電",
+       "Treat HKE renewable output (under 0.2% of total output) as gas and coal generation.")
+assume("co2_only", "CO2", "新增燃氣機組和燃油機組只計 CO2，不另計甲烷和氧化亞氮",
+       "Count CO2 only for new gas units and oil units. No separate CH4 or N2O calculation.")
+assume("a1_reserve", [2022, 2023], "青山 A1 雖為應急備用，仍計入 2022–2023 年容量",
+       "Include Castle Peak A1 in 2022–2023 capacity despite its emergency reserve role.")
 SHORTAGE = assume("shortage", 100000, "每兆瓦時缺電罰款（港元）", "Shortage penalty in HKD/MWh.")
 SPILL = assume("spill", 0.01, "每兆瓦時過剩成本（港元）", "Spill cost in HKD/MWh.")
 PREMIUM = assume("coal_first", 1000, "先替煤時每兆瓦時煤電附加成本（港元）",

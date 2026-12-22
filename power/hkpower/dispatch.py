@@ -21,11 +21,16 @@ def scenario_id(c, year, p, hashes):
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
-def assumptions(c, p, mode):
-    codes = ["profile", "coal", "oil", "heat", "season", "prices", "single_bus", "shortage", "spill"]
-    codes += ["imports", "storage"] if c == "CLP" else ["oil_eff"]
+def assumptions(c, year, p, mode):
+    codes = ["profile", "coal", "oil", "heat", "season", "prices", "single_bus", "shortage", "spill",
+             "co2_only"]
+    codes += ["imports", "storage"] if c == "CLP" else ["oil_eff", "coal_oil", "hke_renewables"]
+    if c == "CLP" and year in (2022, 2023):
+        codes.append("a1_reserve")
     if mode == "caps":
-        codes.append("utilisation")
+        codes.extend(["utilisation", "local_renewables"])
+        if p["cap_period"] == "2030+":
+            codes.append("clean_intake")
         if c == "HKE":
             codes.append("proxy")
             if p["cap_period"] == par.PERIODS[1]:
@@ -68,8 +73,6 @@ class Dispatch:
         demand = sum(load) / 1000
         sold = r(c, "electricity_sold", y) * scale
         limit, mode = par.limit(r, c, y, p, demand)
-        if limit is not None and limit < 0:
-            raise Unavailable("The cap formula gives a negative coal limit for this demand")
         mainland = storage = 0
         if c == "CLP":
             mainland = r("HK", "import_mainland", y) / 3.6 * 1000 / HOURS
@@ -88,7 +91,7 @@ class Dispatch:
         hours = (short > 1e-7).nonzero()[0].tolist()
         months = sorted({bisect_right(MONTH_ENDS, h // 24) + 1 for h in hours})
         result = dict(run_id=rid, company=c, base_year=y, parameters=p,
-                      is_estimate=True, assumptions=assumptions(c, p, mode),
+                      is_estimate=True, assumptions=assumptions(c, y, p, mode),
                       data_sha256=self.data.hashes, pending_ids=r.pending,
                       source_ids=sorted(r.used), output_gwh=outputs, fuels=fuels,
                       demand_gwh=demand, sold_gwh=sold, emissions_kt=emissions,

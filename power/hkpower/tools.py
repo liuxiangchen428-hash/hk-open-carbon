@@ -137,6 +137,8 @@ class Tools(Dispatch):
         meta = estimate([row])
         comparisons = {}
         if p:
+            adjustment = (par.intake(r, c, p, row["parameters"]["zero_carbon_add_mw"])
+                          if row["coal_limit_source"] == "caps" else par.Intake())
             if c == "HKE":
                 meta["assumptions"] = sorted(set(meta["assumptions"]) | {"proxy"} |
                                              ({"G2"} if p == par.PERIODS[1] else set()))
@@ -147,6 +149,7 @@ class Tools(Dispatch):
                     comparisons.setdefault(plant, {})[kind] = dict(
                         estimate_t=value, cap_t=ceiling, exceeds=None if value is None else value > ceiling)
                 if c == "HKE":
+                    cap = par.lamma_cap(r, p, kind, cap, adjustment)
                     oil = row["fuels"]["oil"]["gwh"]
                     # No Lamma oil factor is specified. Preserve the known subtotal.
                     subtotal = gas * g + row["coal_gwh"] * k
@@ -154,12 +157,14 @@ class Tools(Dispatch):
                     if oil > 0:
                         comparisons["LAMMA"][kind].update(known_t=subtotal, reason="No Lamma oil factor")
                 else:
-                    record("CP", row["coal_gwh"] * k, cap)
+                    record("CP", row["coal_gwh"] * k, cap - adjustment.cp * k)
                     for plant in ("BP", "PB"):
                         ceiling = r(c, "cap_" + kind, plant=plant, period=p)
                         output = gas if plant == "BP" else row["output_gwh"]["PB"]
                         try:
                             ef = r(c, "unit_ef_" + kind, plant=plant, period=p)
+                            if plant == "BP":
+                                ceiling -= adjustment.bp * ef
                             record(plant, output * ef, ceiling)
                         except Unavailable:
                             record(plant, None if output else 0., ceiling)
