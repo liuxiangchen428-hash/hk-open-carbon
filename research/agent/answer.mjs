@@ -14,6 +14,10 @@ function validFields(a) {
 }
 
 export function parseAnswer(text) {
+  return parseFenced(text, a => validFields(a) && flags(a) && strings(a.assumptions));
+}
+
+export function parseFenced(text, validate) {
   const fail = (parse_error, fence = null) => ({ parse_ok: false, answer: null, parse_error, fence });
   // Pair all fences so another language's closing line cannot open a plain block.
   let open, json, plain;
@@ -41,7 +45,7 @@ export function parseAnswer(text) {
     try { answer = JSON.parse(json); }
     catch { return fail('Invalid JSON', fence); }
   }
-  if (!validFields(answer) || !flags(answer) || !strings(answer.assumptions)) {
+  if (!validate(answer)) {
     return fail('Missing or invalid answer fields', fence);
   }
   return { parse_ok: true, answer, parse_error: null, fence };
@@ -50,6 +54,18 @@ export function parseAnswer(text) {
 export const massPattern = /^(kg|g|t)(CO2e|CO2|CH4|N2O|HFC|PFC|SF6)$/;
 
 export function parseQuestions(text) {
+  return parseLines(text, (q, invalid) => {
+    if (!string(q.type) || !/^[A-H]$/.test(q.type) || !flags(q) || !validFields(q.gold)) invalid();
+    const g = q.gold;
+    if (!g.factor_ids.every((id) => /^hk\.[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(id)) ||
+        ![null, 'HK-CLP', 'HK-HKE'].includes(g.supply_area) ||
+        !nullable(g.unit, (u) => massPattern.test(u)) ||
+        !nullable(g.tolerance_rel, (n) => Number.isFinite(n) && n >= 0) ||
+        (q.answerable && (g.tolerance_rel === null || !g.unit || (g.value === null && g.value_low === null)))) invalid();
+  });
+}
+
+export function parseLines(text, validate) {
   const ids = new Set();
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
   if (lines.at(-1) === '') lines.pop();
@@ -58,15 +74,10 @@ export function parseQuestions(text) {
     const invalid = () => { throw new Error('Invalid or duplicate question at line ' + (i + 1)); };
     let q;
     try { q = JSON.parse(line); } catch { invalid(); }
-    if (!object(q) || !string(q.id) || ids.has(q.id) || !string(q.type) || !/^[A-H]$/.test(q.type) ||
+    if (!object(q) || !string(q.id) || ids.has(q.id) ||
         ![1, 2, 3].includes(q.difficulty) || !['zh-Hans', 'zh-Hant', 'en'].includes(q.lang) ||
-        !string(q.question) || !flags(q) || typeof q.notes !== 'string' || !validFields(q.gold)) invalid();
-    const g = q.gold;
-    if (!g.factor_ids.every((id) => /^hk\.[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(id)) ||
-        ![null, 'HK-CLP', 'HK-HKE'].includes(g.supply_area) ||
-        !nullable(g.unit, (u) => massPattern.test(u)) ||
-        !nullable(g.tolerance_rel, (n) => Number.isFinite(n) && n >= 0) ||
-        (q.answerable && (g.tolerance_rel === null || !g.unit || (g.value === null && g.value_low === null)))) invalid();
+        !string(q.question) || typeof q.answerable !== 'boolean' || typeof q.notes !== 'string') invalid();
+    validate(q, invalid);
     ids.add(q.id);
     return q;
   });

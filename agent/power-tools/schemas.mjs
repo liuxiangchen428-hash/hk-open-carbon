@@ -19,7 +19,8 @@ const scenario = {
   gas_add_efficiency: { type: 'number', exclusiveMinimum: 0, maximum: 1 },
   coal_mode: { enum: ['caps', 'actual', 'none'] },
   coal_limit_gwh: positive, coal_share_max_pct: { type: 'number', minimum: 0, maximum: 100 },
-  displace: { enum: ['gas_first', 'coal_first'] },
+  displace: { enum: ['gas_first', 'coal_first'],
+    description: 'coal_first displaces coal one kWh per available kWh of additional zero-carbon supply and matches gas_first when there is no addition.' },
   cap_period: { enum: [...new Set(rows.filter(r => r.item.startsWith('cap_')).map(r => r.period))] },
 };
 

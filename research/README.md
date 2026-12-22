@@ -20,6 +20,41 @@ npm test
 
 Installation needs network access. The research install downloads the [CPython WASI build](https://github.com/brettcannon/cpython-wasi-build/releases/tag/v3.14.11) and checks its SHA-256. Tests run offline without credentials. Reinstall the research dependencies if the local runtime is removed.
 
+## 發電實驗 / Power suite
+
+執行及評分均加 `--suite power`。預設的 `household` 仍採用下文家庭問答格式及 WASI。兩套實驗請分開輸出。先用 `--concurrency 1`，每個 C3 作業約用 0.6 GB，每個 C2 容器最多 2 GiB。
+
+Power C0 receives only the question. C1 and C2 receive the same full corpus without retrieval. Only C2 can read hourly profiles and use PyPSA directly. C3 uses all five power tools. C3-no-check and C3-no-minimum omit check_run and find_minimum respectively.
+
+### Windows
+
+安裝 Python 3.12、Node.js 22、Git 和 [Docker Desktop for Windows](https://docs.docker.com/desktop/setup/install/windows-install/)。啟用虛擬化、WSL 2 後端和 Linux containers，啟動 Docker Desktop。在倉庫根目錄以 PowerShell 執行以下命令。第一行應顯示 linux。安裝和建置需要網絡。check 顯示本機映像標籤、ID 和套件版本。
+
+```powershell
+docker info --format '{{.OSType}}'
+npm ci
+npm ci --prefix research
+py -3.12 -m venv power/.venv
+./power/.venv/Scripts/python.exe -m pip install -r power/requirements.txt
+node research/power/docker.mjs build
+node research/power/docker.mjs check
+node --test "test/power-*.test.mjs"
+```
+
+Docker builds from a temporary four-file context with a digest-pinned Python base, requirements without pytest and two read-only CSVs. Every call uses a fresh non-root Linux container with no network or host mounts, a read-only root, 256 MiB of tmpfs at /tmp, 2 CPUs, 2 GiB including swap, 128 PIDs, no capabilities and no privilege escalation. Code arrives on stdin (64 KiB). Output streams share a byte limit. Timeout cleanup kills the named container and checks its removal. Docker shares a kernel. Use a patched local engine. After daemon failure or forced termination inspect `docker ps -a --filter name=hkpower-c2-` for leftovers. Windows hosted CI skips Linux containers. Ubuntu power CI requires Docker. Both power jobs require the solver.
+
+預演只用任務書的格式示例，不呼叫模型、求解器或 Docker。評分指令只適用於已有紀錄的目錄，預演不產生紀錄。
+
+```sh
+node research/run.mjs --suite power --questions test/fixtures/example-power.jsonl --config research/models.example.json --models openai-example --conditions C0,C1,C2,C3,C3-no-check,C3-no-minimum --repeats 1 --concurrency 1 --out research/runs/power-preview --dry-run
+node research/score.mjs --suite power --questions PATH_TO_ORIGINAL_JSONL --runs research/runs/power --out research/runs/power/scores
+```
+
+- 模型設定可用 `tool_timeout_ms`（C3 預設 240000）、`python.timeout_ms`（C2 預設 120000）及 `python.output_limit`（預設 8192）。家庭版範例明設 10000 毫秒，發電實驗請刪去該設定或改為 120000。可用 `request_extra` 加供應商選項，例如 `{"thinking":{"type":"enabled"}}`，不得覆寫訊息、工具、模型、輸出上限或溫度，禁止密鑰。思考與快取 token 明細缺失時為 null，費率算法不變。
+- Power JSONL uses the fixture shape, types A–F, difficulty 1–3 and zh-Hant, zh-Hans or en. Gold runs are required scenarios with alternative settings inside each group. For inverse searches supply vary and target separately from fixed conditions. Reported runs are a flat array. The base prompt lists fields and units.
+- Scoring converts compatible units, applies the larger absolute or relative allowance and compares reported scenarios separately from successful C3 calls. Source checks validate distinct structured IDs against the CSV. Tool errors count explicit errors. Results use the same four CSVs as household.
+- Each C3 job owns a bridge. Successful simulations are replayed and their identifiers checked on resume. Raw results remain under tool_calls. Only compact results enter messages. Changing the suite, prompts, C2 tag, image ID, Python version or installed packages requires a new output directory.
+
 ## 開發題試跑 / Development smoke test
 
 以下例子由根目錄執行。先預演，再由維護者決定是否付費執行。金鑰只放在環境變數，例如 `OPENAI_API_KEY`。切勿把密鑰放進設定檔、網址或命令參數。範例型號僅供接線測試，未選定研究模型或價格。

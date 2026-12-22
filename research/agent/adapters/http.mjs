@@ -10,14 +10,33 @@ export function endpoint(url) {
   return parsed.href;
 }
 
+export function checkExtra(extra) {
+  if (extra === undefined) return;
+  const blocked = new Set(['model', 'messages', 'tools', 'system', 'temperature', 'maxtokens',
+    'maxoutputtokens', 'maxcompletiontokens', 'maxnewtokens', 'headers', 'prototype', 'constructor']);
+  function unsafe(value) {
+    if (typeof value === 'string') return /(?:^|\s)(?:sk-|Bearer\s+|AKIA[A-Z0-9]{16})/i.test(value);
+    if (!value || typeof value !== 'object') return false;
+    return Object.entries(value).some(([key, item]) => {
+      const k = key.toLowerCase().replace(/[^a-z0-9]/g, '');
+      return blocked.has(k) || /key|secret|password|passwd|auth|credential|cookie|bearer|signature|token$/.test(k)
+        || unsafe(item);
+    });
+  }
+  if (!extra || typeof extra !== 'object' || Array.isArray(extra) || unsafe(extra)) {
+    throw new Error('Invalid or protected request_extra field');
+  }
+}
+
 // Exclude provider error bodies, headers and transport exceptions from logs.
 export function transport(config, protocol, { fetchImpl = fetch, wait = sleep } = {}) {
   const url = endpoint(config.endpoint);
+  checkExtra(config.request_extra);
   return {
     async complete({ messages, tools, params }) {
       const key = process.env[config.key_env];
       if (!key) throw new Error('Missing API credential');
-      const body = JSON.stringify(protocol.request(config, messages, tools, params));
+      const body = JSON.stringify({ ...config.request_extra, ...protocol.request(config, messages, tools, params) });
       const retries = [];
       const failure = (reason) => Object.assign(new Error(reason), { retries, safe: true });
       for (;;) {
@@ -52,7 +71,7 @@ export function transport(config, protocol, { fetchImpl = fetch, wait = sleep } 
   };
 }
 
-export function usage(input_tokens, output_tokens) {
+export function usage(input_tokens, output_tokens, reasoning_tokens = null, cached_tokens = null) {
   return [input_tokens, output_tokens].every((v) => Number.isSafeInteger(v) && v >= 0)
-    ? { input_tokens, output_tokens } : null;
+    ? { input_tokens, output_tokens, reasoning_tokens, cached_tokens } : null;
 }

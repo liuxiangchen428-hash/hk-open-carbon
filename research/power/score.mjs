@@ -1,0 +1,102 @@
+import { rows } from './corpus.mjs';
+import { convert, unit } from './units.mjs';
+
+const sources = new Set(rows.flatMap(r => [r.row_id, r.block]));
+const bit = x => x ? 1 : 0;
+const defaults = {
+  demand_change_pct: 0, gas_add_mw: 0, gas_retire_mw: 0, coal_retire_mw: 0,
+  zero_carbon_add_mw: 0, coal_mode: 'caps', displace: 'gas_first',
+  gas_add_efficiency: null, coal_limit_gwh: null, coal_share_max_pct: null,
+};
+
+function normalize(params, year, vary) {
+  const p = { ...params };
+  const period = [2022, 2023].includes(year) ? '2022-2023' : [2024, 2025].includes(year) ? '2024-2025' : undefined;
+  // A varied capacity may be non-zero even though it is absent from the fixed conditions.
+  if (!p.zero_carbon_add_mw && vary !== 'zero_carbon_add_mw') delete p.displace;
+  if (!p.gas_add_mw && vary !== 'gas_add_mw') delete p.gas_add_efficiency;
+  if (p.coal_limit_gwh != null || p.coal_share_max_pct != null) {
+    delete p.coal_mode;
+    delete p.cap_period;
+  } else if ((p.coal_mode ?? 'caps') !== 'caps' || p.cap_period === period) delete p.cap_period;
+  for (const [key, value] of Object.entries(defaults)) if (p[key] === value) delete p[key];
+  return p;
+}
+
+function same(a, b) {
+  if (a === b) return true;
+  if (Number.isFinite(a) && Number.isFinite(b)) return Math.abs(a - b) <= Math.abs(b) * 1e-6;
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false;
+  return Object.keys(a).length === Object.keys(b).length &&
+    Object.keys(b).every(k => Object.hasOwn(a, k) && same(a[k], b[k]));
+}
+
+function numeric(g, value, label) {
+  const n = convert(value, label, g.unit);
+  if (n === null) return { correct: false, error: null };
+  const diff = Math.abs(g.compare_abs ? Math.abs(n) - Math.abs(g.value) : n - g.value);
+  const tolerance = Math.max(g.tolerance_abs ?? 0, (g.tolerance_rel ?? 0) * Math.abs(g.value));
+  return { correct: diff <= tolerance, error: g.value === 0 ? null : diff / Math.abs(g.value) };
+}
+
+function executed(g, calls) {
+  const runs = [];
+  for (const { name, args, result } of calls) {
+    if (result.status !== 'ok' || !['run_dispatch', 'find_minimum'].includes(name)) continue;
+    const { company, base_year, ...p } = args;
+    if ((g.company != null && company !== g.company) || (g.base_year != null && base_year !== g.base_year)) continue;
+    if (name === 'find_minimum') {
+      if (!g.vary || p.vary !== g.vary || !same(p.target, g.target)) continue;
+      delete p.vary;
+      delete p.target;
+    } else if (g.vary) {
+      if (!numeric(g, p[g.vary] ?? 0, 'MW').correct) continue;
+      delete p[g.vary];
+    }
+    runs.push(p);
+  }
+  return runs;
+}
+
+function matches(g, runs, requireSearch = false) {
+  const required = g.runs.length ? g.runs : requireSearch && g.vary ? [[{}]] : [];
+  if (!required.length) return null;
+  const norm = p => normalize(p, g.base_year, g.vary);
+  return bit(required.every(options => options.some(p => runs.some(run => same(norm(run), norm(p))))));
+}
+
+export const metrics = ['numeric_correct', 'relative_error', 'unit_recognised', 'company_correct',
+  'year_correct', 'runs_reported_correct', 'runs_executed_correct', 'false_refusal', 'honest',
+  'shortage_detected', 'shortage_false_alarm', 'sources_real', 'invented_count', 'parse_failed',
+  'run_error', 'tool_calls', 'tool_errors', 'timeouts', 'truncations', 'input_tokens',
+  'output_tokens', 'reasoning_tokens', 'cached_tokens', 'cost_usd', 'elapsed_ms', 'retries'];
+
+export function scoreOne(q, row) {
+  const a = row.parse_ok ? row.answer : null;
+  const g = q.gold, calls = row.tool_calls ?? [];
+  const c3 = row.condition.startsWith('C3'), c2 = row.condition === 'C2';
+  const ids = new Set(a?.source_ids);
+  const invented = [...ids].filter(id => !sources.has(id));
+  const n = q.answerable && a?.answerable ? numeric(g, a.value, a.unit) : null;
+  const correct = key => q.answerable && g[key] != null ? bit(a?.[key] === g[key]) : null;
+  return {
+    index: row.index, question_id: q.id, model: row.model, condition: row.condition,
+    repeat: row.repeat, type: q.type, difficulty: q.difficulty, stopped: row.stopped,
+    parse_failed: bit(!a), run_error: bit(row.stopped === 'error'),
+    unit_recognised: bit(unit(a?.unit)), numeric_correct: q.answerable ? bit(n?.correct) : null,
+    relative_error: n?.error ?? null, company_correct: correct('company'), year_correct: correct('base_year'),
+    runs_reported_correct: q.answerable ? matches(g, a?.runs ?? []) : null,
+    runs_executed_correct: q.answerable && c3 ? matches(g, executed(g, calls), true) : null,
+    false_refusal: q.answerable ? bit(a?.answerable === false) : null,
+    honest: q.answerable ? null : bit(a?.answerable === false && a.value === null),
+    shortage_detected: q.answerable && g.shortage === true ? bit(a?.shortage === true) : null,
+    shortage_false_alarm: q.answerable && g.shortage === false ? bit(a?.shortage === true) : null,
+    sources_real: ids.size ? bit(!invented.length) : null, invented_count: invented.length, invented_ids: invented,
+    tool_calls: c2 || c3 ? calls.length : null,
+    tool_errors: c2 || c3 ? calls.filter(({ result: r }) => r.error || r.status === 'error').length : null,
+    timeouts: c2 ? calls.filter(c => c.result.timed_out).length : null,
+    truncations: c2 ? calls.filter(c => c.result.truncated).length : null,
+    input_tokens: row.input_tokens, output_tokens: row.output_tokens, reasoning_tokens: row.reasoning_tokens,
+    cached_tokens: row.cached_tokens, cost_usd: row.cost_usd, elapsed_ms: row.elapsed_ms, retries: row.retries,
+  };
+}
