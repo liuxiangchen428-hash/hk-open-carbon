@@ -1,0 +1,87 @@
+# 香港發電調度模型 · Hong Kong power dispatch
+
+中電與港燈各用一個獨立電網，PyPSA 和 HiGHS 逐小時求解全年最低成本調度。每次模擬均為估算，不是預測。模擬結果僅保留在常駐程序記憶體，不會寫入平台系數庫。此版本不呼叫大模型。
+
+PyPSA and HiGHS minimise annual dispatch cost over 8,760 hourly snapshots for each utility separately. Results are scenario estimates. The in-memory run registry is private to one process. No model API, keys or network are needed after installation.
+
+## Windows 安裝及檢查 · Windows setup
+
+在倉庫根目錄開啟 PowerShell，使用 Python 3.11–3.13 和 Node.js 22 以上。首次安裝需連線。以下命令無須啟用虛擬環境。
+
+Open PowerShell at the repository root. The commands use Python 3.12 and the local virtual environment directly. Install the two Node dependency sets for the full repository tests.
+
+```powershell
+python --version
+node --version
+npm ci
+npm ci --prefix research
+python -m venv power/.venv
+power/.venv/Scripts/python.exe -m pip install -r power/requirements.txt
+Push-Location power
+.venv/Scripts/python.exe -m pytest -q -s
+Pop-Location
+npm run validate
+npm test
+```
+
+macOS / Linux 使用 `python3 -m venv power/.venv`，將 `Scripts/python.exe` 換成 `bin/python`。在 `power/` 執行 pytest。測試輸出的 `POWER_ROW` 列出公司、年份、模式、公布及模擬排放、偏差百分比、各組電量和秒數。`CALIBRATION` 列出校準參數。
+
+On Linux and macOS use the venv interpreter in `bin/python`. Run pytest from `power/`. Each POWER_ROW reports the published and estimated kt CO2e, signed percent difference, output GWh and uncached seconds. Measure the local runtime here. Without the power dependencies, npm skips the solve integration test with a reason. The power CI jobs require it.
+
+## Node.js 呼叫 · Node.js calls
+
+以下示範在倉庫根目錄以 PowerShell 執行。每個橋接程序逐次處理請求。同一資料版本與相同有效參數會命中快取。關閉或逾時後，必須重跑才能再次查詢先前的編號。
+
+Run this PowerShell example at the repository root. A bridge serialises calls to one Python process, with a 240-second per-request default timeout for multi-solve searches. On timeout the process stops and its cache is lost. A subsequent call starts a fresh process.
+
+```powershell
+@'
+import { createBridge } from './agent/power-tools/bridge.mjs';
+const bridge = createBridge();
+try {
+  const call = async (name, args) => {
+    const result = await bridge.call(name, args);
+    if (result.status !== 'ok') throw new Error(result.reason);
+    return result;
+  };
+  const base = { company: 'HKE', base_year: 2025 };
+  console.log(await call('get_power_data', { company: base.company, year: base.base_year, item: 'electricity_sold' }));
+  const a = await call('run_dispatch', base);
+  const b = await call('run_dispatch', { ...base, zero_carbon_add_mw: 100 });
+  console.log(a, b);
+  console.log(await call('compare_runs', { run_id_0: a.run_id, run_id_1: b.run_id }));
+  console.log(await call('check_run', { run_id: b.run_id }));
+  console.log(await call('find_minimum', { ...base, vary: 'gas_add_mw', target: 'no_shortage' }));
+} finally {
+  await bridge.close();
+}
+'@ | node --input-type=module
+```
+
+亦可在 `power/` 執行 `.venv/Scripts/python.exe -X utf8 -m hkpower.server`。每行一個 UTF-8 JSON 請求。標準輸出僅傳回同一 `id` 和 `result`，警告和求解器輸出另送標準錯誤。結束輸入可關閉程序。
+
+Direct JSONL requests are objects with `id`, `name` and `args`. Close stdin to stop the service. Read `status` before using a result. Other statuses are `not_available`, `ambiguous` and `error` with an English reason. Numeric comparisons use unrounded fields. Use `display` or `display_value` for presentation.
+
+## 資料及口徑 · Data and interpretation
+
+- 查詢以公司、電廠（預設 ALL）、年份或時期及項目為鍵。無年份的 IPCC 資料請省略年份和時期。項目說明由 CSV 直接產生。 / The schema glossary comes from the CSV. Missing years are never substituted. The first identical observation wins. Conflicting duplicates abort loading.
+- 中電基準年為 2021、2022、2023、2025，港燈為 2022 至 2025。只用 2022、2023 校準。 / Only 2022 and 2023 calibrate intensities, efficiency and historical utilisation. Prices always use 2025. The supplied synthetic demand profiles use a 365-day calendar even in 2024.
+- `coal_mode` 預設 caps，另可選 actual 或 none。直接給定 GWh 或百分比會覆蓋模式，兩者不可並用。2021 年沒有預設上限及基準變化。 / The two direct coal bounds are mutually exclusive. The default caps run is unavailable in 2021, so baseline_change is null even when a non-default run is possible.
+- 在 caps 模式下，Z 是新增零碳容量按可用率推算的全年電量，實際接收量另見 `zero_carbon_gwh`。港燈各期均以總需求扣除 Z。自 2030 年起，中電按青山、龍鼓灘的參考接收量比例分攤 Z 與計劃輸入的差額，港燈按 Z 修正南丫上限。推算的燃煤上界若為負數，先歸零再乘歷史使用率。
+- For caps, use annual available zero-carbon energy before dispatch. HKE subtracts it from demand in every period. From 2030, CLP splits the signed deviation from planned imports between CP and BP using their reference intakes. HKE adjusts the Lamma cap by the full available amount. Floor the implied coal quantity at zero before applying historical utilisation. Other coal modes and direct bounds retain their original dispatch constraints.
+- 燃煤上限是上界，實際發電可更低。缺電低於 0.01 GWh 視作無缺電。 / Both emissions targets also require no shortage. Pass `target` as `"no_shortage"`, `{"emissions_max_kt": number}` or `{"intensity_max_kg_per_kwh": number}`. Omit the varied field. The binary search assumes monotone feasibility on the 10 MW grid. solve_count excludes cache hits.
+- `compare_runs` 對相同公司的兩個結果計算第二次減第一次的差額。 / LMDI uses total demand, fossil output divided by demand and mean fuel intensity. Zero quantities use the specified small positive limit. Totals can differ at floating-point precision.
+- 三份來源檔已逐一計算 SHA-256。資料表現有記錄均已核對，港燈 2024–2025 年計劃燃氣比例直接取自 `power_data.csv` 的 G12-001。 / All current observations are verified. SHA-256 covers `power_data.csv`, `load_profiles.csv` and the archived generator `make_load.py`. Future unverified inputs trigger a warning with their row IDs.
+
+## 污染物情景比較 · Pollutant scenarios
+
+`check_run` 按電廠列出 SO2、NOx 和 RSP。技術備忘錄的計劃係數通常會令估算高於公布的實際排放。**佔上限百分比只供比較情景，不能據此判定是否合規。** 自 2030 年起，所有燃煤模式及直接指定的燃煤量或佔比都按零碳輸入修正污染物上限。新增燃氣機組按同公司現有燃氣係數計入中電龍鼓灘或港燈南丫。
+
+Planning factors often yield higher estimates than published emissions. **Use percentages only for scenario comparison. They cannot establish compliance.** From 2030 the intake adjustment applies to station caps in every coal mode, including direct limits. Additional gas uses the utility's existing gas factors at Black Point or Lamma. The maximum hourly absolute imbalance divided by demand must be below 0.1%.
+
+| 欄位 / Field | 口徑 / Interpretation |
+|---|---|
+| `estimate_t` | 情景估算（噸）。缺係數時保留已知小計（如有）。 / Scenario tonnes. Missing factors leave the estimate null. A partial Lamma total may appear as `known_t`. |
+| `cap_t` | 情景適用上限（噸），含 2030+ 修正。 / Applicable cap in tonnes, including the 2030+ adjustment. |
+| `pct_of_cap` | 估算值除以上限乘 100。缺估算值或上限非正數時為 null，詳見 `reason`。 / Estimate divided by cap times 100. Missing estimates and nonpositive caps yield null with a reason. |
+| `base_year_published_t` | 基準年公布排放量，由千噸轉成噸。 / Published base-year tonnes from HKE ALL for LAMMA, CPA + CPB for CP, BPC + BPD for BP and PB for PB. Any missing component yields null. |

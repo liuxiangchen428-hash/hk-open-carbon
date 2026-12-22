@@ -6,6 +6,34 @@ on:
   pull_request:
 
 jobs:
+  power:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python: .venv/bin/python
+          - os: windows-latest
+            python: .venv/Scripts/python.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: python -m venv power/.venv
+      - run: ./power/${{ matrix.python }} -m pip install -r power/requirements.txt
+      - run: ./${{ matrix.python }} -m pytest -s -q
+        working-directory: power
+      - run: npm ci
+      - run: node --test "test/power-*.test.mjs"
+        env:
+          HKPOWER_REQUIRE_SOLVER: '1'
+
   validate:
     runs-on: ubuntu-latest
     steps:
