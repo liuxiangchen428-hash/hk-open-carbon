@@ -40,6 +40,6 @@ export const schemas = [
     ['company', 'base_year', 'vary', 'target']),
   define('compare_runs', 'Decompose the change in kt CO2e from run 0 to run 1 for one utility by additive LMDI.',
     { run_id_0: text, run_id_1: text }, ['run_id_0', 'run_id_1']),
-  define('check_run', 'Inspect shortage months, pollutant caps, power balance, assumptions and pending inputs.',
+  define('check_run', 'Inspect shortages, balance and assumptions. Compare estimated pollutant tonnes and percent of cap with published base-year tonnes. Planning factors often overestimate emissions. Use percentages only to compare scenarios. Never infer compliance or violations from them.',
     { run_id: text }, ['run_id']),
 ];

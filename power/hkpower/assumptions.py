@@ -42,6 +42,11 @@ SHORTAGE = assume("shortage", 100000, "每兆瓦時缺電罰款（港元）", "S
 SPILL = assume("spill", 0.01, "每兆瓦時過剩成本（港元）", "Spill cost in HKD/MWh.")
 PREMIUM = assume("coal_first", 1000, "先替煤時每兆瓦時煤電附加成本（港元）",
                  "Coal-first displacement premium in HKD/MWh.")
-# Section 5.5 specifies this G2 footnote separately from the machine-readable rows.
-assume("G2", "g2_footnote.json", "按任務書第 5.5 節 G2 腳註的計劃燃氣比例",
-       "Planned gas share per the G2 footnote specified in section 5.5.")
+assume("pollutant_planning", "scenario comparison only",
+       "污染物估算採用技術備忘錄的計劃係數，估算值通常高於公布的實際排放。佔上限百分比只供比較情景，不能判定是否合規。",
+       "Technical Memorandum planning factors typically give higher estimates than published emissions. "
+       "Use percentages only for scenario comparisons. They cannot establish compliance.")
+assume("new_gas_pollutants", {"CLP": "BP", "HKE": "LAMMA"},
+       "新增燃氣機組沿用同一公司現有燃氣機組的污染物係數，中電計入龍鼓灘，港燈計入南丫。",
+       "New gas units use the utility's existing gas pollutant factors and are counted at "
+       "Black Point for CLP and Lamma for HKE.")

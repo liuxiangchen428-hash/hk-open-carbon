@@ -153,13 +153,8 @@ def pollution(r, c, period, pollutant):
     if period == PERIODS[0]:
         k = get(c, "LAMMA_COAL", "unit_ef_")
     else:
-        if period == PERIODS[1]:
-            if (r.data.g2["company"], r.data.g2["period"]) != (c, period):
-                raise Unavailable("No matching G2 footnote")
-            share = r.data.g2["planned_gas_fraction"]
-        else:
-            plan = "2026-2027" if period == PERIODS[2] else "2030-2031"
-            share = r(c, "plan_gas_share", period=plan) / 100
+        plan = {"2024-2025": "2024-2025", "2026-2029": "2026-2027", "2030+": "2030-2031"}[period]
+        share = r(c, "plan_gas_share", period=plan) / 100
         k = (get(c, "LAMMA", "unit_ef_") - share * g) / (1 - share)
     return g, k, get(c, "LAMMA", "cap_")
 

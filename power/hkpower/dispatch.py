@@ -33,8 +33,8 @@ def assumptions(c, year, p, mode):
             codes.append("clean_intake")
         if c == "HKE":
             codes.append("proxy")
-            if p["cap_period"] == par.PERIODS[1]:
-                codes.append("G2")
+    if p["gas_add_mw"] > 0:
+        codes.append("new_gas_pollutants")
     if p["zero_carbon_add_mw"]:
         codes.append("zero")
     if p["displace"] == "coal_first":

@@ -6,6 +6,27 @@ from . import params as par
 from .data import Data, Reader, Unavailable
 from .dispatch import Dispatch, FUELS
 
+PUBLISHED_PLANTS = {"LAMMA": ("ALL",), "CP": ("CPA", "CPB"), "BP": ("BPC", "BPD"), "PB": ("PB",)}
+
+
+def pollutant_comparison(r, company, year, plant, kind, value, cap, reason=None):
+    """Keep base-year observations separate from the scenario's planning factors."""
+    try:
+        published = sum(r(company, kind, year, unit) * 1000 for unit in PUBLISHED_PLANTS[plant])
+    except Unavailable:
+        published = None  # Never present a partial plant total as the published figure.
+    result = dict(estimate_t=value, cap_t=cap, pct_of_cap=None, base_year_published_t=published)
+    reasons = []
+    if value is None:
+        reasons.append(reason or "No pollution estimate")
+    if cap <= 0:
+        reasons.append("Adjusted cap is zero or negative")
+    if reasons:
+        result["reason"] = ". ".join(reasons)
+    else:
+        result["pct_of_cap"] = value / cap * 100
+    return result
+
 
 def lmdi(before, after):
     d0, d1 = before["demand_gwh"], after["demand_gwh"]
@@ -137,25 +158,30 @@ class Tools(Dispatch):
         meta = estimate([row])
         comparisons = {}
         if p:
-            adjustment = (par.intake(r, c, p, row["parameters"]["zero_carbon_add_mw"])
-                          if row["coal_limit_source"] == "caps" else par.Intake())
+            # Station caps depend on the period and intake, independently of dispatch constraints.
+            adjustment = par.intake(r, c, p, row["parameters"]["zero_carbon_add_mw"])
+            codes = set(meta["assumptions"]) | {"pollutant_planning", "local_renewables"}
+            if p == "2030+":
+                codes.add("clean_intake")
             if c == "HKE":
-                meta["assumptions"] = sorted(set(meta["assumptions"]) | {"proxy"} |
-                                             ({"G2"} if p == par.PERIODS[1] else set()))
+                codes.add("proxy")
+            meta["assumptions"] = sorted(codes)
+            gas = row["fuels"]["gas"]["gwh"]
             for kind in par.POLLUTANTS:
-                gas = row["fuels"]["gas"]["gwh"]
                 g, k, cap = par.pollution(r, c, p, kind)
-                def record(plant, value, ceiling):
-                    comparisons.setdefault(plant, {})[kind] = dict(
-                        estimate_t=value, cap_t=ceiling, exceeds=None if value is None else value > ceiling)
+
+                def record(plant, value, ceiling, reason=None):
+                    comparisons.setdefault(plant, {})[kind] = pollutant_comparison(
+                        r, c, row["base_year"], plant, kind, value, ceiling, reason)
+
                 if c == "HKE":
                     cap = par.lamma_cap(r, p, kind, cap, adjustment)
                     oil = row["fuels"]["oil"]["gwh"]
                     # No Lamma oil factor is specified. Preserve the known subtotal.
                     subtotal = gas * g + row["coal_gwh"] * k
-                    record("LAMMA", None if oil > 0 else subtotal, cap)
+                    record("LAMMA", None if oil > 0 else subtotal, cap, "No Lamma oil factor")
                     if oil > 0:
-                        comparisons["LAMMA"][kind].update(known_t=subtotal, reason="No Lamma oil factor")
+                        comparisons["LAMMA"][kind]["known_t"] = subtotal
                 else:
                     record("CP", row["coal_gwh"] * k, cap - adjustment.cp * k)
                     for plant in ("BP", "PB"):
@@ -163,13 +189,12 @@ class Tools(Dispatch):
                         output = gas if plant == "BP" else row["output_gwh"]["PB"]
                         try:
                             ef = r(c, "unit_ef_" + kind, plant=plant, period=p)
+                        except Unavailable:
+                            record(plant, None if output else 0., ceiling, "No unit emission factor")
+                        else:
                             if plant == "BP":
                                 ceiling -= adjustment.bp * ef
                             record(plant, output * ef, ceiling)
-                        except Unavailable:
-                            record(plant, None if output else 0., ceiling)
-                            if output:
-                                comparisons[plant][kind]["reason"] = "No unit emission factor"
         meta["pending_ids"] = sorted(set(meta["pending_ids"]) | set(r.pending))
         return dict(**meta, run_id=run_id, has_shortage=row["has_shortage"],
                     shortage_months=row["shortage_months"], cap_period=p,

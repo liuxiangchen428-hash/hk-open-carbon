@@ -54,6 +54,14 @@ test('Python keeps one session for dispatch, diagnostics and exceptions', {
   assert.equal(row.status, 'ok', row.reason);
   const checked = await bridge.call('check_run', { run_id: row.run_id });
   assert.equal(checked.balanced, true, checked.reason);
+  assert.equal(checked.used_pending, false);
+  assert.ok(checked.assumptions.includes('pollutant_planning'));
+  const lamma = checked.pollutants.LAMMA;
+  assert.deepEqual(['so2', 'nox', 'rsp'].map(k => lamma[k].base_year_published_t), [1010, 2850, 80]);
+  for (const item of Object.values(lamma)) {
+    assert.ok(!('exceeds' in item));
+    assert.equal(item.pct_of_cap, item.estimate_t / item.cap_t * 100);
+  }
   assert.ok(row.is_estimate && row.emissions_kt > 0);
   const minimum = await bridge.call('find_minimum', { ...args, vary: 'gas_add_mw', target: 'no_shortage' });
   assert.equal(minimum.minimum_mw, 0, minimum.reason);

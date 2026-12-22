@@ -68,8 +68,20 @@ Direct JSONL requests are objects with `id`, `name` and `args`. Close stdin to s
 - 中電基準年為 2021、2022、2023、2025，港燈為 2022 至 2025。只用 2022、2023 校準。 / Only 2022 and 2023 calibrate intensities, efficiency and historical utilisation. Prices always use 2025. The supplied synthetic demand profiles use a 365-day calendar even in 2024.
 - `coal_mode` 預設 caps，另可選 actual 或 none。直接給定 GWh 或百分比會覆蓋模式，兩者不可並用。2021 年沒有預設上限及基準變化。 / The two direct coal bounds are mutually exclusive. The default caps run is unavailable in 2021, so baseline_change is null even when a non-default run is possible.
 - 在 caps 模式下，Z 是新增零碳容量按可用率推算的全年電量，實際接收量另見 `zero_carbon_gwh`。港燈各期均以總需求扣除 Z。自 2030 年起，中電按青山、龍鼓灘的參考接收量比例分攤 Z 與計劃輸入的差額，港燈按 Z 修正南丫上限。推算的燃煤上界若為負數，先歸零再乘歷史使用率。
-- For caps, use annual available zero-carbon energy before dispatch. HKE subtracts it from demand in every period. From 2030, CLP splits the signed deviation from planned imports between CP and BP using their reference intakes. HKE adjusts the Lamma cap by the full available amount. The same offsets apply in `check_run`. Floor the implied coal quantity at zero before applying historical utilisation. Other coal modes and direct bounds retain their original behaviour.
+- For caps, use annual available zero-carbon energy before dispatch. HKE subtracts it from demand in every period. From 2030, CLP splits the signed deviation from planned imports between CP and BP using their reference intakes. HKE adjusts the Lamma cap by the full available amount. Floor the implied coal quantity at zero before applying historical utilisation. Other coal modes and direct bounds retain their original dispatch constraints.
 - 燃煤上限是上界，實際發電可更低。缺電低於 0.01 GWh 視作無缺電。 / Both emissions targets also require no shortage. Pass `target` as `"no_shortage"`, `{"emissions_max_kt": number}` or `{"intensity_max_kg_per_kwh": number}`. Omit the varied field. The binary search assumes monotone feasibility on the 10 MW grid. solve_count excludes cache hits.
 - `compare_runs` 對相同公司的兩個結果計算第二次減第一次的差額。 / LMDI uses total demand, fossil output divided by demand and mean fuel intensity. Zero quantities use the specified small positive limit. Totals can differ at floating-point precision.
-- `check_run` 按電廠與污染物比較，缺係數時列明缺口。 / Where output is positive but no factor exists, the total and exceedance flag are null. Do not interpret a missing comparison as compliance. The maximum hourly absolute imbalance divided by demand must be below 0.1%.
-- 來源檔按原樣保存，`make_load.py` 只作記錄。G2 腳註的比例按任務書第 5.5 節另存，沒有加入已核對資料。 / SHA-256 covers all three supplied files and the separate G2 specification input. Loading warns about pending IDs. Each result records assumptions and relevant pending IDs. Keep the CSV unchanged until the maintainer provides a verified replacement. Do not merge with pending rows.
+- 三份來源檔已逐一計算 SHA-256。資料表現有記錄均已核對，港燈 2024–2025 年計劃燃氣比例直接取自 `power_data.csv` 的 G12-001。 / All current observations are verified. SHA-256 covers `power_data.csv`, `load_profiles.csv` and the archived generator `make_load.py`. Future unverified inputs trigger a warning with their row IDs.
+
+## 污染物情景比較 · Pollutant scenarios
+
+`check_run` 按電廠列出 SO2、NOx 和 RSP。技術備忘錄的計劃係數通常會令估算高於公布的實際排放。**佔上限百分比只供比較情景，不能據此判定是否合規。** 自 2030 年起，所有燃煤模式及直接指定的燃煤量或佔比都按零碳輸入修正污染物上限。新增燃氣機組按同公司現有燃氣係數計入中電龍鼓灘或港燈南丫。
+
+Planning factors often yield higher estimates than published emissions. **Use percentages only for scenario comparison. They cannot establish compliance.** From 2030 the intake adjustment applies to station caps in every coal mode, including direct limits. Additional gas uses the utility's existing gas factors at Black Point or Lamma. The maximum hourly absolute imbalance divided by demand must be below 0.1%.
+
+| 欄位 / Field | 口徑 / Interpretation |
+|---|---|
+| `estimate_t` | 情景估算（噸）。缺係數時保留已知小計（如有）。 / Scenario tonnes. Missing factors leave the estimate null. A partial Lamma total may appear as `known_t`. |
+| `cap_t` | 情景適用上限（噸），含 2030+ 修正。 / Applicable cap in tonnes, including the 2030+ adjustment. |
+| `pct_of_cap` | 估算值除以上限乘 100。缺估算值或上限非正數時為 null，詳見 `reason`。 / Estimate divided by cap times 100. Missing estimates and nonpositive caps yield null with a reason. |
+| `base_year_published_t` | 基準年公布排放量，由千噸轉成噸。 / Published base-year tonnes from HKE ALL for LAMMA, CPA + CPB for CP, BPC + BPD for BP and PB for PB. Any missing component yields null. |
