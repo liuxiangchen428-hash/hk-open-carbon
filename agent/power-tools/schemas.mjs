@@ -1,6 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { parseCsv } from '../../scripts/lib/validate.mjs';
 
+export const plants = `Companies: CLP; HKE = HK Electric; HK = all Hong Kong; IPCC = IPCC default factors, where plant is a fuel, or ALL for calorific value gaps.
+Plants: ALL = company total; BPC = Black Point C units; BPD = Black Point D units; BP = Black Point (C and D); CPA = Castle Peak A; CPB = Castle Peak B; CP = Castle Peak (A and B); PB = Penny's Bay; WE = WE Station (landfill gas); DAYA_BAY = Daya Bay nuclear; GZ_PUMPED = Guangzhou pumped storage; LAMMA = Lamma; LAMMA_COAL = Lamma coal units.`;
+
 const rows = parseCsv(readFileSync(new URL('../../power/data/power_data.csv', import.meta.url), 'utf8'));
 const items = new Map();
 for (const { item, item_en } of rows) {
@@ -19,7 +22,8 @@ const scenario = {
   gas_add_efficiency: { type: 'number', exclusiveMinimum: 0, maximum: 1 },
   coal_mode: { enum: ['caps', 'actual', 'none'] },
   coal_limit_gwh: positive, coal_share_max_pct: { type: 'number', minimum: 0, maximum: 100 },
-  displace: { enum: ['gas_first', 'coal_first'] },
+  displace: { enum: ['gas_first', 'coal_first'],
+    description: 'coal_first displaces coal one kWh per available kWh of additional zero-carbon supply and matches gas_first when there is no addition.' },
   cap_period: { enum: [...new Set(rows.filter(r => r.item.startsWith('cap_')).map(r => r.period))] },
 };
 
@@ -31,7 +35,7 @@ const bound = key => ({ type: 'object', properties: { [key]: positive }, require
 export const schemas = [
   define('get_power_data', 'Look up a published value with provenance. Specify year or period when applicable. Plant defaults to ALL. Items: ' + glossary,
     { company: { enum: [...new Set(rows.map(r => r.company))] }, item: { enum: [...items.keys()] },
-      plant: { enum: [...new Set(rows.map(r => r.plant))] }, year, period: text }, ['company', 'item']),
+      plant: { description: plants, enum: [...new Set(rows.map(r => r.plant))] }, year, period: text }, ['company', 'item']),
   define('run_dispatch', 'Estimate one utility year with hourly dispatch. Default coal_mode is caps. Set at most one direct coal limit (GWh or percent). Report assumptions and shortage. fuel_cost_hkd covers local plant fuel only and excludes electricity purchases, investment and other costs. The model cannot simulate fuel price changes. CLP plant splits are indicative only. Report total gas generation and use BPC + BPD for Black Point.',
     scenario, ['company', 'base_year']),
   define('find_minimum', 'Search 0–6000 MW in 10 MW steps. Omit the varied field. All targets require no shortage.',

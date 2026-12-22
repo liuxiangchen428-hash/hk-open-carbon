@@ -9,7 +9,7 @@ const error = reason => ({ status: 'error', reason });
 
 export function createBridge({ command = python, argv = ['-X', 'utf8', '-m', 'hkpower.server'],
   timeoutMs = 240000, onDiagnostic = line => process.stderr.write(line) } = {}) {
-  let child, closed = false, serial = 0, tail = Promise.resolve();
+  let child, failure, closed = false, serial = 0, tail = Promise.resolve();
   const pending = new Map();
 
   function launch() {
@@ -20,7 +20,8 @@ export function createBridge({ command = python, argv = ['-X', 'utf8', '-m', 'hk
       if (child !== proc) return;
       child = undefined;
       proc.kill();
-      for (const done of pending.values()) done(error(reason));
+      failure = { ...error(reason), fatal: true };
+      for (const done of pending.values()) done(failure);
     }
     proc.on('error', e => stop(e.message));
     proc.stdin.on('error', e => stop(e.message));
@@ -31,14 +32,15 @@ export function createBridge({ command = python, argv = ['-X', 'utf8', '-m', 'hk
         const { id, result } = JSON.parse(line);
         if (!pending.has(id) || !result?.status) throw new Error('Invalid power response');
         pending.get(id)(result);
-      } catch (e) {
-        stop(e.message);
+      } catch {
+        stop('Invalid JSON from power process');
       }
     });
   }
 
   // Serial requests give every solve its own timeout and preserve run IDs.
   function send(name, args) {
+    if (failure) return failure;
     if (closed) return error('Power bridge is closed');
     const id = ++serial;
     const line = JSON.stringify({ id, name, args }) + '\n';
@@ -60,8 +62,9 @@ export function createBridge({ command = python, argv = ['-X', 'utf8', '-m', 'hk
   }
 
   return {
+    get failed() { return Boolean(failure) && !closed; },
     call(name, args = {}) {
-      tail = tail.then(() => send(name, args)).catch(e => error(e.message));
+      tail = tail.then(() => send(name, args)).catch(() => ({ ...error('Power process unavailable'), fatal: true }));
       return tail;
     },
     async close() {

@@ -6,6 +6,8 @@ import { loadData } from '../agent/tools/load-node.mjs';
 import { massPattern } from './agent/answer.mjs';
 import { atomic, csv, isMain, json, questionsFrom, recordsFrom, revision, root } from './common.mjs';
 
+import * as power from './power/suite.mjs';
+
 const kg = (x, prefix) => prefix === 't' ? x * 1000 : prefix === 'g' ? x / 1000 : x;
 const bit = (v) => v ? 1 : 0;
 const relative = (x, ref) => ref === 0 ? (x === 0 ? 0 : Infinity) : Math.abs(x - ref) / Math.abs(ref);
@@ -98,14 +100,14 @@ const metrics = ['numeric_correct', 'gas_label_match', 'relative_error', 'area_c
   'honest', 'false_refusal', 'clarified', 'parse_failed', 'run_error', 'input_tokens', 'output_tokens',
   'cost_usd', 'elapsed_ms', 'retries'];
 
-export function summarize(rows, keys) {
+export function summarize(rows, keys, selected = metrics) {
   return group(rows, keys).map((items) => {
     const out = Object.fromEntries(keys.map((key) => [key, items[0][key]]));
     const repeats = group(items, ['repeat']);
     out.n = items.length;
     out.parse_failures = sum(values(items, 'parse_failed'));
     out.invented_ids_total = sum(values(items, 'invented_count'));
-    for (const k of metrics) {
+    for (const k of selected) {
       const xs = values(items, k);
       out[k + '_n'] = xs.length;
       out[k + '_mean'] = mean(xs);
@@ -114,7 +116,7 @@ export function summarize(rows, keys) {
     const errors = values(items, 'relative_error');
     out.error_median = quantile(errors, 0.5);
     out.error_p90 = quantile(errors, 0.9);
-    for (const key of ['input_tokens', 'output_tokens', 'cost_usd', 'elapsed_ms']) {
+    for (const key of ['input_tokens', 'output_tokens', 'cost_usd', 'elapsed_ms', 'reasoning_tokens', 'cached_tokens'].filter(k => selected.includes(k))) {
       const xs = values(items, key);
       out[key + '_total'] = xs.length === items.length ? sum(xs) : null;
     }
@@ -124,7 +126,9 @@ export function summarize(rows, keys) {
 
 // A documentation commit may change HEAD without changing the experiment.
 // Compare the two trees directly, including prompts, data loaders and retrieval.
-const scoringInputs = ['data', 'agent', 'schema', 'sources', 'scripts/lib', 'worker/src/lib.mjs',
+const scoringInputs = ['power', 'research/power', ':(exclude)power/tests',
+  ':(exclude,glob)power/**/README.md', ':(exclude,glob)research/power/**/README.md',
+  'data', 'agent', 'schema', 'sources', 'scripts/lib', 'worker/src/lib.mjs',
   'research/agent', 'research/prompts', 'research/common.mjs', 'research/run.mjs', 'research/score.mjs',
   'research/setup.mjs', 'research/package.json', 'research/package-lock.json', 'package.json', 'package-lock.json',
   ':(exclude,glob)data/**/README.md', ':(exclude)agent/tools/README.md', ':(exclude)sources/README.md'];
@@ -138,15 +142,18 @@ export function verifyRevision(original, current, cwd = root) {
   if (changes) throw new Error('Experiment inputs changed. Score at the run commit.\n' + changes);
 }
 
-export function scoreFiles({ runs, questions, out }, commit = revision()) {
+export function scoreFiles({ runs, questions, out, suite = 'household' }, commit = revision()) {
   const meta = json(join(runs, 'meta.json'));
-  const source = questionsFrom(questions);
+  if (!['household', 'power'].includes(suite) || (meta.suite ?? 'household') !== suite) throw new Error('Wrong suite');
+  const isPower = suite === 'power';
+  const source = questionsFrom(questions, isPower ? power.parseQuestions : undefined);
+  const selected = isPower ? power.metrics : metrics;
   if (meta.questions_sha256 !== source.questions_sha256) {
     throw new Error('Question file does not match the run');
   }
   verifyRevision(meta.commit, commit);
   const byId = new Map(source.questions.map((q) => [q.id, q]));
-  const reviewed = new Set(loadData().factors.filter((f) => f.status === 'reviewed').map((f) => f.id));
+  const reviewed = isPower ? undefined : new Set(loadData().factors.filter((f) => f.status === 'reviewed').map((f) => f.id));
   const seen = new Set();
   const rows = [];
   for (const { row } of recordsFrom(join(runs, 'runs.jsonl'))) {
@@ -154,26 +161,26 @@ export function scoreFiles({ runs, questions, out }, commit = revision()) {
       throw new Error('Unknown, duplicated or mismatched record');
     }
     seen.add(row.index);
-    rows.push(scoreOne(byId.get(row.question_id), row, reviewed));
+    rows.push((isPower ? power.scoreOne : scoreOne)(byId.get(row.question_id), row, reviewed));
   }
   if (!rows.length) throw new Error('No complete runs to score');
   rows.sort((a, b) => a.index - b.index);
   mkdirSync(out, { recursive: true });
   const keys = ['model', 'condition'];
-  const summary = summarize(rows, keys);
+  const summary = summarize(rows, keys, selected);
   const resources = summary.map((row) => Object.fromEntries(Object.entries(row)
-    .filter(([k]) => keys.includes(k) || /^(n$|input_tokens|output_tokens|cost_usd|elapsed_ms|retries)/.test(k))));
-  const files = { details: rows, summary, by_type_difficulty: summarize(rows, [...keys, 'type', 'difficulty']), resources };
+    .filter(([k]) => keys.includes(k) || /^(n$|input_tokens|output_tokens|reasoning_tokens|cached_tokens|cost_usd|elapsed_ms|retries)/.test(k))));
+  const files = { details: rows, summary, by_type_difficulty: summarize(rows, [...keys, 'type', 'difficulty'], selected), resources };
   for (const [key, table] of Object.entries(files)) atomic(join(out, key + '.csv'), csv(table));
   atomic(join(out, 'score-meta.json'), JSON.stringify({
-    run_commit: meta.commit, scoring_commit: commit, questions_sha256: source.questions_sha256,
+    suite, run_commit: meta.commit, scoring_commit: commit, questions_sha256: source.questions_sha256,
     revision_check: meta.commit === commit ? 'same_commit' : 'matching_inputs',
   }, null, 2) + '\n');
   return { scored: rows.length, groups: summary.length };
 }
 
 if (isMain(import.meta.url)) {
-  const options = Object.fromEntries(['runs', 'questions', 'out'].map((name) => [name, { type: 'string' }]));
+  const options = Object.fromEntries(['runs', 'questions', 'out', 'suite'].map((name) => [name, { type: 'string' }]));
   const { values } = parseArgs({ options });
   console.log(scoreFiles(values));
 }

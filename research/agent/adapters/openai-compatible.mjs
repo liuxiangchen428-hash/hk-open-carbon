@@ -28,7 +28,10 @@ const protocol = {
     return {
       message: { role: 'assistant', content: m.content ?? '', tool_calls,
         ...(m.reasoning_content != null && { reasoning_content: m.reasoning_content }) },
-      tool_calls, usage: usage(raw.usage?.prompt_tokens, raw.usage?.completion_tokens),
+      tool_calls, usage: usage(raw.usage?.prompt_tokens, raw.usage?.completion_tokens,
+        raw.usage?.completion_tokens_details?.reasoning_tokens ?? raw.usage?.reasoning_tokens,
+        raw.usage?.prompt_tokens_details?.cached_tokens ?? raw.usage?.prompt_cache_hit_tokens),
+      finish_reason: raw.choices[0].finish_reason ?? null,
       model_returned: raw.model ?? null, raw_id: raw.id ?? null,
     };
   },

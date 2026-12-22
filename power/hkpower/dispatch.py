@@ -105,7 +105,10 @@ class Dispatch:
                       demand_gwh=demand, sold_gwh=sold, emissions_kt=emissions,
                       intensity_kg_per_kwh=emissions / sold, fuel_cost_hkd=flows["fuel_cost_hkd"],
                       mainland_gwh=flows["imports_mwh"] / 1000,
-                      zero_carbon_gwh=flows["zero_mwh"] / 1000, spill_gwh=flows["spill_mwh"] / 1000,
+                      zero_carbon_gwh=flows["zero_mwh"] / 1000,
+                      zero_carbon_unused_gwh=max(0., par.available_zero_gwh(p["zero_carbon_add_mw"])
+                                                 - flows["zero_mwh"] / 1000),
+                      spill_gwh=flows["spill_mwh"] / 1000,
                       charge_gwh=float(flows["charge_mw"].sum()) / 1000,
                       discharge_gwh=float(flows["discharge_mw"].sum()) / 1000,
                       coal_limit_gwh=limit, coal_floor_gwh=floor, coal_limit_source=mode,

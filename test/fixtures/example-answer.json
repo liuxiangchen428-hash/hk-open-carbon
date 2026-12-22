@@ -1,0 +1,19 @@
+{
+  "answerable": true,
+  "company": "CLP",
+  "base_year": 2025,
+  "value": 12969.2,
+  "unit": "ktCO2e",
+  "runs": [
+    {
+      "demand_change_pct": 5
+    }
+  ],
+  "shortage": false,
+  "source_ids": [
+    "C4"
+  ],
+  "assumptions": [
+    "..."
+  ]
+}

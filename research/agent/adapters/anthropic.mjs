@@ -30,7 +30,9 @@ const protocol = {
     const content = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
     const u = raw.usage;
     return { message: { role: 'assistant', content, blocks, tool_calls }, tool_calls,
-      usage: usage(u?.input_tokens + (u?.cache_read_input_tokens ?? 0) + (u?.cache_creation_input_tokens ?? 0), u?.output_tokens),
+      usage: usage(u?.input_tokens + (u?.cache_read_input_tokens ?? 0) + (u?.cache_creation_input_tokens ?? 0), u?.output_tokens,
+        u?.output_tokens_details?.reasoning_tokens ?? u?.reasoning_tokens, u?.cache_read_input_tokens),
+      finish_reason: raw.stop_reason ?? null,
       model_returned: raw.model ?? null, raw_id: raw.id ?? null };
   },
 };

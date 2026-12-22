@@ -30,9 +30,12 @@ jobs:
       - run: ./${{ matrix.python }} -m pytest -s -q
         working-directory: power
       - run: npm ci
+      - if: runner.os == 'Linux'
+        run: node research/power/docker.mjs build
       - run: node --test "test/power-*.test.mjs"
         env:
           HKPOWER_REQUIRE_SOLVER: '1'
+          HKPOWER_REQUIRE_DOCKER: ${{ runner.os == 'Linux' && '1' || '0' }}
 
   validate:
     runs-on: ubuntu-latest

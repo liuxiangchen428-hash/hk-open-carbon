@@ -10,16 +10,16 @@ export const root = fileURLToPath(new URL('../', import.meta.url));
 export function revision() {
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
   const head = git('rev-parse', 'HEAD');
-  if (git('status', '--porcelain', '--untracked-files=no', '--', 'agent', 'research',
+  if (git('status', '--porcelain', '--untracked-files=no', '--', 'agent', 'research', 'power',
     'scripts', 'data', 'schema', 'sources', 'worker/src', 'package-lock.json') ||
-    git('ls-files', '--others', '--exclude-standard', '--', 'data', 'schema', 'sources')) {
+    git('ls-files', '--others', '--exclude-standard', '--', 'data', 'schema', 'sources', 'power/data')) {
     throw new Error('Commit changes to the data and experiment code before running.');
   }
   return head;
 }
-export function questionsFrom(path) {
+export function questionsFrom(path, parse = parseQuestions) {
   const raw = readFileSync(path);
-  return { questions: parseQuestions(raw.toString('utf8')), questions_sha256: sha(raw) };
+  return { questions: parse(raw.toString('utf8')), questions_sha256: sha(raw) };
 }
 export function atomic(path, text) {
   writeFileSync(path + '.tmp', text, { mode: 0o600 });

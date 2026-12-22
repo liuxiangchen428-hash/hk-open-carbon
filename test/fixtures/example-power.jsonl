@@ -1,0 +1,1 @@
+{"id":"example-B-001","type":"B","difficulty":1,"lang":"zh-Hant","question":"以中電 2025 年為基準，如果全年用電增加 5%，其他不變，全年排放是多少？請以千噸二氧化碳當量作答。","answerable":true,"gold":{"company":"CLP","base_year":2025,"value":12969,"unit":"ktCO2e","tolerance_rel":0.02,"tolerance_abs":null,"compare_abs":false,"runs":[[{"demand_change_pct":5}]],"vary":null,"target":null,"shortage":false},"notes":""}
