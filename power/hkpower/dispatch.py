@@ -24,7 +24,7 @@ def scenario_id(c, year, p, hashes):
 def assumptions(c, year, p, mode):
     codes = ["profile", "coal", "oil", "heat", "season", "prices", "single_bus", "shortage", "spill",
              "co2_only"]
-    codes += ["imports", "storage"] if c == "CLP" else ["oil_eff", "coal_oil", "hke_renewables"]
+    codes += ["imports", "storage", "plant_split"] if c == "CLP" else ["oil_eff", "coal_oil", "hke_renewables"]
     if c == "CLP" and year in (2022, 2023):
         codes.append("a1_reserve")
     if mode == "caps":
@@ -73,11 +73,19 @@ class Dispatch:
         demand = sum(load) / 1000
         sold = r(c, "electricity_sold", y) * scale
         limit, mode = par.limit(r, c, y, p, demand)
+        floor = None
+        if p["displace"] == "coal_first":
+            # Preserve all other inputs, including any direct coal bound and cap period.
+            reference = self.simulate(c, y, {**changes, "zero_carbon_add_mw": 0, "displace": "gas_first"})
+            r.used.update(reference["source_ids"])
+            remaining = reference["coal_gwh"] - par.available_zero_gwh(p["zero_carbon_add_mw"])
+            floor = max(0., remaining if limit is None else min(remaining, limit))
         mainland = storage = 0
         if c == "CLP":
             mainland = r("HK", "import_mainland", y) / 3.6 * 1000 / HOURS
             storage = r(c, "capacity", 2024, "GZ_PUMPED")
         flows = solve(load, units, coal_mwh=None if limit is None else limit * 1000,
+                      coal_floor_mwh=None if floor is None else floor * 1000,
                       imports=mainland, storage=storage, zero=p["zero_carbon_add_mw"])
         outputs = {k: x / 1000 for k, x in flows["output_mwh"].items()}
         emissions = flows["emissions_t"] / 1000
@@ -95,12 +103,13 @@ class Dispatch:
                       data_sha256=self.data.hashes, pending_ids=r.pending,
                       source_ids=sorted(r.used), output_gwh=outputs, fuels=fuels,
                       demand_gwh=demand, sold_gwh=sold, emissions_kt=emissions,
-                      intensity_kg_per_kwh=emissions / sold, cost_hkd=flows["cost_hkd"],
+                      intensity_kg_per_kwh=emissions / sold, fuel_cost_hkd=flows["fuel_cost_hkd"],
                       mainland_gwh=flows["imports_mwh"] / 1000,
                       zero_carbon_gwh=flows["zero_mwh"] / 1000, spill_gwh=flows["spill_mwh"] / 1000,
                       charge_gwh=float(flows["charge_mw"].sum()) / 1000,
                       discharge_gwh=float(flows["discharge_mw"].sum()) / 1000,
-                      coal_limit_gwh=limit, coal_limit_source=mode, coal_gwh=fuels["coal"]["gwh"],
+                      coal_limit_gwh=limit, coal_floor_gwh=floor, coal_limit_source=mode,
+                      coal_gwh=fuels["coal"]["gwh"],
                       shortage_gwh=float(missing), has_shortage=bool(missing >= 0.01),
                       peak_shortage_mw=float(short.max()), shortage_hours=len(hours),
                       shortage_months=months, balance_error=flows["balance_error"],
