@@ -21,6 +21,7 @@ jobs:
       - run: power/.venv/bin/python -m pip install -r power/requirements.txt
       - run: .venv/bin/python -m pytest -s -q
         working-directory: power
+      - run: npm ci
       - run: node --test "test/power-*.test.mjs"
         env:
           HKPOWER_REQUIRE_SOLVER: '1'

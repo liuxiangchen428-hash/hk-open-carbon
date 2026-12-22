@@ -1,2 +1,2 @@
-*.csv -text
-make_load.py -text
+*.csv -text whitespace=cr-at-eol
+make_load.py -text -whitespace
