@@ -40,7 +40,7 @@ def solve(load, units, *, coal_mwh=None, imports=0, storage=0, zero=0):
             power = net.model.variables["Generator-p"].sel(name=coal)
             net.model.add_constraints(power.sum() <= coal_mwh, name="annual_coal")
 
-    status, condition = n.optimize(solver_name="highs", io_api="direct",
+    status, condition = n.optimize(solver_name="highs", io_api="direct", include_objective_constant=False,
                                    solver_options={"threads": 1, "output_flag": False},
                                    extra_functionality=constrain)
     if (status, condition) != ("ok", "optimal"):
