@@ -20,7 +20,16 @@ assume("imports", "constant, zero emissions", "內地輸入均勻、全收、零
        "Mainland imports are flat, mandatory and carbon free.")
 ZERO = assume("zero", [0.90, 1], "新增零碳輸入可用率及每兆瓦時港元成本",
               "Additional zero-carbon availability and HKD/MWh.")
-PRICE_YEAR = assume("prices", 2025, "固定燃料價格年份，油用港燈價格", "Fixed price year, HKE oil price.")
+PRICE_YEAR = assume("prices", 2025,
+                    "固定採用 2025 年燃料價格，設定煤先於氣的次序。預設燃煤量由排放上限及歷史使用率決定。"
+                    "2022 年中電燃煤的燃料成本高於燃氣，燃煤量仍約為上限的 83%。",
+                    "Fixed 2025 fuel prices put coal ahead of gas. Caps and historical utilisation set "
+                    "default coal generation. In 2022 CLP used about 83% of the cap even though coal "
+                    "fuel cost more per MWh than gas.")
+assume("plant_split", ["BPC", "BPD"],
+       "龍鼓灘 C、D 組按成本分配發電量，個別年份與公布值相差近三成。只引用兩組合計，勿單獨引用分組估算。",
+       "The cost-based Black Point C/D split differs from published output by nearly 30% in some "
+       "years. Cite only the combined output of the two groups.")
 GAS_PROXY = assume("proxy", "2024-2025", "港燈燃氣借用龍鼓灘係數，早期用此期",
                    "Use Black Point gas factors for HKE, with this period for the early gap.")
 assume("single_bus", True, "不計備用、啟停、網絡限制或互聯",
@@ -40,8 +49,10 @@ assume("a1_reserve", [2022, 2023], "青山 A1 雖為應急備用，仍計入 202
        "Include Castle Peak A1 in 2022–2023 capacity despite its emergency reserve role.")
 SHORTAGE = assume("shortage", 100000, "每兆瓦時缺電罰款（港元）", "Shortage penalty in HKD/MWh.")
 SPILL = assume("spill", 0.01, "每兆瓦時過剩成本（港元）", "Spill cost in HKD/MWh.")
-PREMIUM = assume("coal_first", 1000, "先替煤時每兆瓦時煤電附加成本（港元）",
-                 "Coal-first displacement premium in HKD/MWh.")
+PREMIUM = assume("coal_first", 1000,
+                 "新增零碳電按可用電量逐度頂替燃煤，煤電用完再頂替燃氣。附加成本以港元／兆瓦時計，僅供調度。",
+                 "Each available kWh of additional zero-carbon electricity displaces coal first, "
+                 "then gas. The HKD/MWh premium applies only to dispatch.")
 assume("pollutant_planning", "scenario comparison only",
        "污染物估算採用技術備忘錄的計劃係數，估算值通常高於公布的實際排放。佔上限百分比只供比較情景，不能判定是否合規。",
        "Technical Memorandum planning factors typically give higher estimates than published emissions. "

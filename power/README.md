@@ -62,6 +62,18 @@ try {
 
 Direct JSONL requests are objects with `id`, `name` and `args`. Close stdin to stop the service. Read `status` before using a result. Other statuses are `not_available`, `ambiguous` and `error` with an English reason. Numeric comparisons use unrounded fields. Use `display` or `display_value` for presentation.
 
+## 替代次序與費用 · Displacement and fuel costs
+
+預設 `gas_first` 按燃料成本調度，`coal_floor_gwh` 為 null。選用 `coal_first` 時，先從快取取得或求解同一情景在沒有新增零碳輸入、按 `gas_first` 調度時的燃煤量 C0。新增零碳電按可用電量 Z 逐度頂替燃煤，煤電用完再頂替燃氣。Z 為新增容量（MW）乘 90% 及 8,760 小時，再除以 1,000 換算為 GWh。
+
+For `coal_first`, the annual floor is `max(0, min(C0 − Z, coal_limit_gwh))`. Omit the upper bound when uncapped. The baseline for C0 keeps all other scenario settings. The model uses available energy before dispatch, so `zero_carbon_gwh` can be smaller than Z. Actual coal generation can exceed the floor to avoid shortages. A small numerical tolerance applies when both bounds coincide.
+
+`fuel_cost_hkd` 只計本地機組的燃料費，不包括購電、投資、缺電罰款、過剩成本、優先替煤的附加成本或其他費用。模型不能模擬燃料價格變化。固定採用 2025 年價格來設定煤先於氣的次序。預設燃煤量由排放上限及歷史使用率決定。2022 年中電燃煤每兆瓦時的燃料成本高於燃氣，仍使用約 83% 的燃煤上限。
+
+Reported fuel cost sums local generation in MWh times the corresponding fuel cost per MWh at fixed 2025 prices. It excludes purchases, investment, penalties, dispatch premiums and all other expenses. The model cannot simulate fuel price changes.
+
+中電龍鼓灘 C、D 組按成本分配的發電量在個別年份與公布值相差近三成。請採用燃氣合計，引用龍鼓灘時只報兩組總和。 / CLP's cost-based Black Point C/D split can differ from published figures by nearly 30% in some years. Use `fuels.gas.gwh` for total gas generation, including any new gas units. For Black Point alone, report only `output_gwh.BPC + output_gwh.BPD`.
+
 ## 資料及口徑 · Data and interpretation
 
 - 查詢以公司、電廠（預設 ALL）、年份或時期及項目為鍵。無年份的 IPCC 資料請省略年份和時期。項目說明由 CSV 直接產生。 / The schema glossary comes from the CSV. Missing years are never substituted. The first identical observation wins. Conflicting duplicates abort loading.

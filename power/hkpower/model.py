@@ -1,8 +1,19 @@
 """Single bus, hourly PyPSA least-cost dispatch. All power flows in MW."""
+import gc
+import math
+
 from . import assumptions as a
 
 
-def solve(load, units, *, coal_mwh=None, imports=0, storage=0, zero=0):
+def solve(load, units, *, coal_mwh=None, coal_floor_mwh=None, imports=0, storage=0, zero=0):
+    try:
+        return _solve(load, units, coal_mwh, coal_floor_mwh, imports, storage, zero)
+    finally:
+        # Let the solver frame release its references before collecting Network cycles.
+        gc.collect()
+
+
+def _solve(load, units, coal_mwh, coal_floor_mwh, imports, storage, zero):
     import numpy as np
     import pypsa
 
@@ -18,7 +29,9 @@ def solve(load, units, *, coal_mwh=None, imports=0, storage=0, zero=0):
               marginal_cost=cost, **kwargs)
 
     for name, unit in units.items():
-        generator(name, unit["mw"], unit["cost"], p_max_pu=unit.get("availability", 1.0))
+        # A zero floor still selects coal-first dispatch. Keep the premium out of fuel bills.
+        premium = a.PREMIUM if coal_floor_mwh is not None and unit["fuel"] == "coal" else 0
+        generator(name, unit["mw"], unit["cost"] + premium, p_max_pu=unit.get("availability", 1.0))
     if imports:
         generator("imports", imports, 0, p_min_pu=1.)
     if zero:
@@ -36,9 +49,16 @@ def solve(load, units, *, coal_mwh=None, imports=0, storage=0, zero=0):
 
     def constrain(net, snapshots):
         coal = [k for k, u in units.items() if u["fuel"] == "coal"]
-        if coal and coal_mwh is not None:
-            power = net.model.variables["Generator-p"].sel(name=coal)
-            net.model.add_constraints(power.sum() <= coal_mwh, name="annual_coal")
+        if not coal or (coal_mwh is None and coal_floor_mwh is None):
+            return
+        total = net.model.variables["Generator-p"].sel(name=coal).sum()
+        if coal_mwh is not None:
+            net.model.add_constraints(total <= coal_mwh, name="annual_coal")
+        if coal_floor_mwh is not None and coal_floor_mwh > 0:
+            lower = coal_floor_mwh
+            if coal_mwh is not None and math.isclose(lower, coal_mwh):
+                lower *= 1 - 1e-9
+            net.model.add_constraints(total >= lower, name="annual_coal_floor")
 
     status, condition = n.optimize(solver_name="highs", io_api="direct", include_objective_constant=False,
                                    solver_options={"threads": 1, "output_flag": False},
@@ -58,5 +78,6 @@ def solve(load, units, *, coal_mwh=None, imports=0, storage=0, zero=0):
                 shortage_mw=shortage, charge_mw=charge, discharge_mw=discharge,
                 zero_mwh=float(flows["zero"].sum()) if zero else 0.,
                 imports_mwh=float(flows["imports"].sum()) if imports else 0.,
-                spill_mwh=float(spill.sum()), cost_hkd=float(n.objective),
+                spill_mwh=float(spill.sum()),
+                fuel_cost_hkd=sum(outputs[k] * u["cost"] for k, u in units.items()),
                 balance_error=float(np.max(abs(net - load) / np.maximum(load, 1e-9))))

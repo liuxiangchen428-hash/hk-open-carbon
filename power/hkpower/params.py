@@ -131,8 +131,6 @@ def plants(r, c, year, p, cal):
         cost = costs[fuel] * 3.6 / eff[name]
         if fuel == "coal":
             mw = max(0, mw - p["coal_retire_mw"])
-            if p["displace"] == "coal_first":
-                cost += a.PREMIUM
         item = "availability" if c == "CLP" else (
             "availability_gas" if fuel == "gas" else "availability_coal_oil")
         units[name] = dict(fuel=fuel, mw=mw, intensity=intensity[name], cost=cost,
@@ -167,8 +165,12 @@ class Intake(NamedTuple):
     lamma: float = 0.
 
 
+def available_zero_gwh(mw):
+    return mw * a.ZERO[0] * (HOURS / 1000)
+
+
 def intake(r, c, period, mw):
-    z = mw * a.ZERO[0] * (HOURS / 1000)
+    z = available_zero_gwh(mw)
     if period != "2030+":
         return Intake(z)
     if c == "HKE":

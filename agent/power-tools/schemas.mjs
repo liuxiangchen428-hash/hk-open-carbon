@@ -32,7 +32,7 @@ export const schemas = [
   define('get_power_data', 'Look up a published value with provenance. Specify year or period when applicable. Plant defaults to ALL. Items: ' + glossary,
     { company: { enum: [...new Set(rows.map(r => r.company))] }, item: { enum: [...items.keys()] },
       plant: { enum: [...new Set(rows.map(r => r.plant))] }, year, period: text }, ['company', 'item']),
-  define('run_dispatch', 'Estimate one utility year with hourly dispatch. Default coal_mode is caps. Set at most one direct coal limit (GWh or percent). Report assumptions and shortage.',
+  define('run_dispatch', 'Estimate one utility year with hourly dispatch. Default coal_mode is caps. Set at most one direct coal limit (GWh or percent). Report assumptions and shortage. fuel_cost_hkd covers local plant fuel only and excludes electricity purchases, investment and other costs. The model cannot simulate fuel price changes. CLP plant splits are indicative only. Report total gas generation and use BPC + BPD for Black Point.',
     scenario, ['company', 'base_year']),
   define('find_minimum', 'Search 0–6000 MW in 10 MW steps. Omit the varied field. All targets require no shortage.',
     { ...scenario, vary: { enum: ['gas_add_mw', 'zero_carbon_add_mw'] },

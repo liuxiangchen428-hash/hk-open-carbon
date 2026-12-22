@@ -52,6 +52,9 @@ test('Python keeps one session for dispatch, diagnostics and exceptions', {
   assert.match(bad.reason, /gas_add_mw/);
   const row = await bridge.call('run_dispatch', args);
   assert.equal(row.status, 'ok', row.reason);
+  assert.equal(row.coal_floor_gwh, null);
+  assert.ok(row.fuel_cost_hkd > 0);
+  assert.ok(!('cost_hkd' in row));
   const checked = await bridge.call('check_run', { run_id: row.run_id });
   assert.equal(checked.balanced, true, checked.reason);
   assert.equal(checked.used_pending, false);
