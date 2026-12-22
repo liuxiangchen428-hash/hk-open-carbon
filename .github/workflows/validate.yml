@@ -6,6 +6,25 @@ on:
   pull_request:
 
 jobs:
+  power:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: python -m venv power/.venv
+      - run: power/.venv/bin/python -m pip install -r power/requirements.txt
+      - run: .venv/bin/python -m pytest -s -q
+        working-directory: power
+      - run: node --test "test/power-*.test.mjs"
+        env:
+          HKPOWER_REQUIRE_SOLVER: '1'
+
   validate:
     runs-on: ubuntu-latest
     steps:

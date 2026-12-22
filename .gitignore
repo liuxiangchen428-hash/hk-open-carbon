@@ -7,3 +7,6 @@ site-dist/
 research/runs/
 research/models.json
 research/.runtime/
+power/.venv/
+power/**/__pycache__/
+power/.pytest_cache/
