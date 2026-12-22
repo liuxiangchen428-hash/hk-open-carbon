@@ -19,7 +19,12 @@ def lmdi(before, after):
         i1 = right["kt"] / q1 if q1 else i0
         q0, q1 = q0 or 1e-12, q1 or 1e-12
         e0, e1 = q0 * i0, q1 * i1
-        w = e0 if e0 == e1 else (e1 - e0) / math.log(e1 / e0)
+        if e0 == e1:
+            w = e0
+        elif abs(e1 - e0) < e0 / 2:
+            w = (e1 - e0) / math.log1p((e1 - e0) / e0)
+        else:
+            w = (e1 - e0) / math.log(e1 / e0)
         demand += w * math.log(d1 / d0)
         mix += w * math.log((q1 / d1) / (q0 / d0))
         intensity += w * math.log(i1 / i0)
@@ -40,7 +45,8 @@ def summary(row):
 
 def rounded(obj):
     if isinstance(obj, dict):
-        return {k: rounded(v) for k, v in obj.items() if isinstance(v, dict) or type(v) is float}
+        return {k: rounded(v) for k, v in obj.items()
+                if (isinstance(v, dict) and k != "data_sha256") or type(v) is float}
     return round(obj, 4)
 
 
@@ -56,8 +62,10 @@ class Tools(Dispatch):
             if not isinstance(name, str) or name not in self.handlers or not isinstance(args, dict):
                 raise ValueError("Expected a known tool name and an argument object")
             if name in ("run_dispatch", "find_minimum"):
+                if args.get("company") not in ("CLP", "HKE") or type(args.get("base_year")) is not int:
+                    raise ValueError("Specify company CLP or HKE and an integer base_year")
                 years = self.data.years.get(args.get("company"), [])
-                if type(args.get("base_year")) is not int or args["base_year"] not in years:
+                if args["base_year"] not in years:
                     return dict(status="not_available", reason="Unsupported company or base year",
                                 available_years=years)
             result = self.handlers[name](**args)

@@ -1,0 +1,6 @@
+{
+  "company": "HKE",
+  "period": "2024-2025",
+  "planned_gas_fraction": 0.70,
+  "basis": "Task 3 section 5.5, G2 page footnote. Model input prescribed by the specification, not an independently verified CSV row."
+}

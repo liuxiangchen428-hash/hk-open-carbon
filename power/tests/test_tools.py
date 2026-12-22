@@ -2,9 +2,9 @@ import copy
 
 import pytest
 
-from hkpower.data import Data, Reader, index_rows
+from hkpower.data import Reader, index_rows
 from hkpower.dispatch import scenario_id
-from hkpower.params import calibration, limit, options, seasonal, utilisation
+from hkpower.params import PERIODS, calibration, limit, options, pollution, seasonal, utilisation
 from hkpower.tools import Tools, lmdi
 
 
@@ -119,3 +119,26 @@ def test_minimum(tools):
     assert tools.find_minimum("HKE", 2025, "zero_carbon_add_mw", "no_shortage")["minimum_mw"] == 0
     assert tools.find_minimum("HKE", 2025, "zero_carbon_add_mw",
                               {"intensity_max_kg_per_kwh": 10})["minimum_mw"] == 0
+
+
+def test_scenario_precedence_and_caps():
+    engine = Tools()
+    r = Reader(engine.data)
+    for period in PERIODS:
+        for pollutant in ("so2", "nox", "rsp"):
+            gas, coal, cap = pollution(r, "HKE", period, pollutant)
+            assert coal > gas > 0 and cap > 0
+    old = engine.run_dispatch("CLP", 2021, coal_limit_gwh=0)
+    assert old["baseline_change"] is None and old["coal_gwh"] == pytest.approx(0)
+    assert engine.check_run(old["run_id"])["pollutants"]["status"] == "not_available"
+    row = engine.run_dispatch("HKE", 2025, gas_add_mw=100, gas_add_efficiency=.5,
+                              zero_carbon_add_mw=100, displace="coal_first", cap_period="2030+")
+    assert row["output_gwh"]["NEW_GAS"] > 0
+    assert row["baseline_run_id"] != row["run_id"]
+    assert row["baseline_change"]["emissions_kt"] < 0
+    report = engine.check_run(row["run_id"])
+    assert report["cap_period"] == "2030+"
+    assert report["used_pending"] == bool(report["pending_ids"])
+    assert "LAMMA" in report["pollutants"]
+    with pytest.raises(ValueError, match="same company"):
+        engine.compare_runs(row["run_id"], old["run_id"])

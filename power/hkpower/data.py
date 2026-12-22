@@ -2,12 +2,13 @@
 import csv
 import difflib
 import hashlib
+import json
 import math
 import warnings
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "data"
-FILES = ("power_data.csv", "load_profiles.csv", "make_load.py")
+FILES = ("power_data.csv", "load_profiles.csv", "make_load.py", "g2_footnote.json")
 HOURS = 365 * 24
 
 
@@ -39,6 +40,7 @@ def index_rows(rows):
 class Data:
     def __init__(self, root=ROOT):
         self.hashes = {f: hashlib.sha256((root / f).read_bytes()).hexdigest() for f in FILES}
+        self.g2 = json.loads((root / "g2_footnote.json").read_text(encoding="utf-8"))
         with (root / FILES[0]).open(encoding="utf-8-sig", newline="") as f:
             self.rows, self.pending = index_rows(csv.DictReader(f))
         self.items = {r["item"]: r["item_en"] for r in self.rows.values()}

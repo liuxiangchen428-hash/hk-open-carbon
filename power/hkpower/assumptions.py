@@ -31,5 +31,5 @@ SPILL = assume("spill", 0.01, "每兆瓦時過剩成本（港元）", "Spill cos
 PREMIUM = assume("coal_first", 1000, "先替煤時每兆瓦時煤電附加成本（港元）",
                  "Coal-first displacement premium in HKD/MWh.")
 # Section 5.5 specifies this G2 footnote separately from the machine-readable rows.
-G2_SHARE = assume("G2", 0.70, "按任務書第 5.5 節 G2 腳註的計劃燃氣比例",
-                  "Planned gas share per the G2 footnote specified in section 5.5.")
+assume("G2", "g2_footnote.json", "按任務書第 5.5 節 G2 腳註的計劃燃氣比例",
+       "Planned gas share per the G2 footnote specified in section 5.5.")

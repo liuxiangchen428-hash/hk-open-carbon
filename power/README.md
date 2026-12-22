@@ -1,0 +1,73 @@
+# 香港發電調度模型 · Hong Kong power dispatch
+
+中電與港燈各用一個獨立電網，PyPSA 和 HiGHS 逐小時求解全年最低成本調度。每次模擬均為估算，不是預測。模擬結果僅保留在常駐程序記憶體，不會寫入平台系數庫。此版本不呼叫大模型。
+
+PyPSA and HiGHS minimise annual dispatch cost over 8,760 hourly snapshots for each utility separately. Results are scenario estimates. The in-memory run registry is private to one process. No model API, keys or network are needed after installation.
+
+## Windows 安裝及檢查 · Windows setup
+
+在倉庫根目錄開啟 PowerShell，使用 Python 3.11–3.13 和 Node.js 22 以上。首次安裝需連線。以下命令無須啟用虛擬環境。
+
+Open PowerShell at the repository root. The commands use Python 3.12 and the local virtual environment directly. Install the two Node dependency sets for the full repository tests.
+
+```powershell
+python --version
+node --version
+npm ci
+npm ci --prefix research
+python -m venv power/.venv
+power/.venv/Scripts/python.exe -m pip install -r power/requirements.txt
+Push-Location power
+.venv/Scripts/python.exe -m pytest -q -s
+Pop-Location
+npm run validate
+npm test
+```
+
+macOS / Linux 使用 `python3 -m venv power/.venv`，將 `Scripts/python.exe` 換成 `bin/python`。在 `power/` 執行 pytest。測試輸出的 `POWER_ROW` 列出公司、年份、模式、公布及模擬排放、偏差百分比、各組電量和秒數。`CALIBRATION` 列出校準參數。
+
+On Linux and macOS use the venv interpreter in `bin/python`. Run pytest from `power/`. Each POWER_ROW reports the published and estimated kt CO2e, signed percent difference, output GWh and uncached seconds. Measure the local runtime here. Without the power dependencies, npm skips the solve integration test with a reason. The power CI jobs require it.
+
+## Node.js 呼叫 · Node.js calls
+
+以下示範在倉庫根目錄以 PowerShell 執行。每個橋接程序逐次處理請求。同一資料版本與相同有效參數會命中快取。關閉或逾時後，必須重跑才能再次查詢先前的編號。
+
+Run this PowerShell example at the repository root. A bridge serialises calls to one Python process, with a 240-second per-request default timeout for multi-solve searches. On timeout the process stops and its cache is lost. A subsequent call starts a fresh process.
+
+```powershell
+@'
+import { createBridge } from './agent/power-tools/bridge.mjs';
+const bridge = createBridge();
+try {
+  const call = async (name, args) => {
+    const result = await bridge.call(name, args);
+    if (result.status !== 'ok') throw new Error(result.reason);
+    return result;
+  };
+  const base = { company: 'HKE', base_year: 2025 };
+  console.log(await call('get_power_data', { company: base.company, year: base.base_year, item: 'electricity_sold' }));
+  const a = await call('run_dispatch', base);
+  const b = await call('run_dispatch', { ...base, zero_carbon_add_mw: 100 });
+  console.log(a, b);
+  console.log(await call('compare_runs', { run_id_0: a.run_id, run_id_1: b.run_id }));
+  console.log(await call('check_run', { run_id: b.run_id }));
+  console.log(await call('find_minimum', { ...base, vary: 'gas_add_mw', target: 'no_shortage' }));
+} finally {
+  await bridge.close();
+}
+'@ | node --input-type=module
+```
+
+亦可在 `power/` 執行 `.venv/Scripts/python.exe -X utf8 -m hkpower.server`。每行一個 UTF-8 JSON 請求。標準輸出僅傳回同一 `id` 和 `result`，警告和求解器輸出另送標準錯誤。結束輸入可關閉程序。
+
+Direct JSONL requests are objects with `id`, `name` and `args`. Close stdin to stop the service. Read `status` before using a result. Other statuses are `not_available`, `ambiguous` and `error` with an English reason. Numeric comparisons use unrounded fields. Use `display` or `display_value` for presentation.
+
+## 資料及口徑 · Data and interpretation
+
+- 查詢以公司、電廠（預設 ALL）、年份或時期及項目為鍵。無年份的 IPCC 資料請省略年份和時期。項目說明由 CSV 直接產生。 / The schema glossary comes from the CSV. Missing years are never substituted. The first identical observation wins. Conflicting duplicates abort loading.
+- 中電基準年為 2021、2022、2023、2025，港燈為 2022 至 2025。只用 2022、2023 校準。 / Only 2022 and 2023 calibrate intensities, efficiency and historical utilisation. Prices always use 2025. The supplied synthetic demand profiles use a 365-day calendar even in 2024.
+- `coal_mode` 預設 caps，另可選 actual 或 none。直接給定 GWh 或百分比會覆蓋模式，兩者不可並用。2021 年沒有預設上限及基準變化。 / The two direct coal bounds are mutually exclusive. The default caps run is unavailable in 2021, so baseline_change is null even when a non-default run is possible.
+- 燃煤上限是上界，實際發電可更低。缺電低於 0.01 GWh 視作無缺電。 / Both emissions targets also require no shortage. Pass `target` as `"no_shortage"`, `{"emissions_max_kt": number}` or `{"intensity_max_kg_per_kwh": number}`. Omit the varied field. The binary search assumes monotone feasibility on the 10 MW grid. solve_count excludes cache hits.
+- `compare_runs` 對相同公司的兩個結果計算第二次減第一次的差額。 / LMDI uses total demand, fossil output divided by demand and mean fuel intensity. Zero quantities use the specified small positive limit. Totals can differ at floating-point precision.
+- `check_run` 按電廠與污染物比較，缺係數時列明缺口。 / Where output is positive but no factor exists, the total and exceedance flag are null. Do not interpret a missing comparison as compliance. The maximum hourly absolute imbalance divided by demand must be below 0.1%.
+- 來源檔按原樣保存，`make_load.py` 只作記錄。G2 腳註的比例按任務書第 5.5 節另存，沒有加入已核對資料。 / SHA-256 covers all three supplied files and the separate G2 specification input. Loading warns about pending IDs. Each result records assumptions and relevant pending IDs. Keep the CSV unchanged until the maintainer provides a verified replacement. Do not merge with pending rows.

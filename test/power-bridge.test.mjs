@@ -45,6 +45,8 @@ test('Python keeps one session for dispatch, diagnostics and exceptions', {
   const bridge = createBridge({ onDiagnostic() {} });
   t.after(() => bridge.close());
   const args = { company: 'HKE', base_year: 2025 };
+  const source = await bridge.call('get_power_data', { company: args.company, year: args.base_year, item: 'electricity_sold' });
+  assert.ok(source.row_id && source.url && source.value > 0, source.reason);
   const bad = await bridge.call('run_dispatch', { ...args, gas_add_mw: -1 });
   assert.equal(bad.status, 'error');
   assert.match(bad.reason, /gas_add_mw/);
@@ -53,4 +55,9 @@ test('Python keeps one session for dispatch, diagnostics and exceptions', {
   const checked = await bridge.call('check_run', { run_id: row.run_id });
   assert.equal(checked.balanced, true, checked.reason);
   assert.ok(row.is_estimate && row.emissions_kt > 0);
+  const minimum = await bridge.call('find_minimum', { ...args, vary: 'gas_add_mw', target: 'no_shortage' });
+  assert.equal(minimum.minimum_mw, 0, minimum.reason);
+  assert.equal(minimum.solve_count, 0);
+  const comparison = await bridge.call('compare_runs', { run_id_0: row.run_id, run_id_1: minimum.result.run_id });
+  assert.equal(comparison.delta_kt, 0, comparison.reason);
 });

@@ -41,6 +41,7 @@ class Dispatch:
     def __init__(self, data):
         self.data = data
         self.cache = {}
+        self.calibrations = {}
 
     def simulate(self, c, y, changes):
         start = time.perf_counter()
@@ -48,14 +49,20 @@ class Dispatch:
         if type(y) is not int or y not in self.data.years.get(c, []):
             raise Unavailable(f"Available base years for {c}: {self.data.years.get(c, [])}")
         r = Reader(self.data)
-        cal = par.calibration(r, c)
-        units = par.plants(r, c, y, p, cal)
+        if c not in self.calibrations:
+            self.calibrations[c] = par.calibration(r, c), r.used.copy()
+        cal, sources = self.calibrations[c]
+        r.used.update(sources)
+        if p["gas_add_efficiency"] is None:
+            p["gas_add_efficiency"] = max(cal["efficiency"][name] for name, fuel in cal["fuels"].items()
+                                          if fuel == "gas")
         for key, value in p.items():
             if type(value) in (int, float):
                 p[key] = float(value) if value else 0.
         rid = scenario_id(c, y, p, self.data.hashes)
         if rid in self.cache:
             return self.cache[rid]
+        units = par.plants(r, c, y, p, cal)
         scale = 1 + p["demand_change_pct"] / 100
         load = [v * scale for v in self.data.loads[f"{c}_{y}"]]
         demand = sum(load) / 1000
