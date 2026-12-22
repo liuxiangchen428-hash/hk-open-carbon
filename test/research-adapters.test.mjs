@@ -52,15 +52,17 @@ for (const provider of [openAICompatible, anthropic]) {
 }
 
 test('retry exhaustion and transport errors do not expose credentials', async () => {
-  for (const count of [0, 5]) {
+  for (const offline of [true, false]) {
     const adapter = openAICompatible(config, { wait: async () => {},
       fetchImpl: async () => {
-        if (!count) throw new Error(process.env.FAKE_HTTP_TEST_KEY);
+        if (offline) throw new Error(process.env.FAKE_HTTP_TEST_KEY);
         return new Response(process.env.FAKE_HTTP_TEST_KEY, { status: 429 });
       } });
-    const row = await runLoop({ question, condition: 'C0', adapter, data });
-    assert.equal(row.stopped, 'error');
-    assert.equal(row.retries, count);
-    assert.ok(!JSON.stringify(row).includes(process.env.FAKE_HTTP_TEST_KEY));
+    await assert.rejects(runLoop({ question, condition: 'C0', adapter, data }), e => {
+      assert.equal(e.name, 'InfrastructureError');
+      assert.equal(e.retries.length, 5);
+      assert.ok(!(e.message + JSON.stringify(e)).includes(process.env.FAKE_HTTP_TEST_KEY));
+      return true;
+    });
   }
 });

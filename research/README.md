@@ -50,10 +50,16 @@ node research/run.mjs --suite power --questions test/fixtures/example-power.json
 node research/score.mjs --suite power --questions PATH_TO_ORIGINAL_JSONL --runs research/runs/power --out research/runs/power/scores
 ```
 
-- 模型設定可用 `tool_timeout_ms`（C3 預設 240000）、`python.timeout_ms`（C2 預設 120000）及 `python.output_limit`（預設 8192）。家庭版範例明設 10000 毫秒，發電實驗請刪去該設定或改為 120000。可用 `request_extra` 加供應商選項，例如 `{"thinking":{"type":"enabled"}}`，不得覆寫訊息、工具、模型、輸出上限或溫度，禁止密鑰。思考與快取 token 明細缺失時為 null，費率算法不變。
+- 模型設定可用 `tool_timeout_ms`（C3 預設 240000）、`sandbox.timeout_ms`（C2 預設 120000）及 `sandbox.output_limit`（預設 8192）。發電實驗忽略 `python`，家庭實驗仍只讀 `python`。可用 `request_extra` 加供應商選項，例如 `{"thinking":{"type":"enabled"}}`，不得覆寫訊息、工具、模型、輸出上限或溫度，禁止密鑰。思考與快取 token 明細缺失時為 null，費率算法不變。
 - Power JSONL uses the fixture shape, types A–F, difficulty 1–3 and zh-Hant, zh-Hans or en. Gold runs are required scenarios with alternative settings inside each group. For inverse searches supply vary and target separately from fixed conditions. Reported runs are a flat array. The base prompt lists fields and units.
 - Scoring converts compatible units, applies the larger absolute or relative allowance and compares reported scenarios separately from successful C3 calls. Source checks validate distinct structured IDs against the CSV. Tool errors count explicit errors. Results use the same four CSVs as household.
 - Each C3 job owns a bridge. Successful simulations are replayed and their identifiers checked on resume. Raw results remain under tool_calls. Only compact results enter messages. Changing the suite, prompts, C2 tag, image ID, Python version or installed packages requires a new output directory.
+
+### 公平評分與故障恢復 / Scoring and recovery
+
+- 格式檢查只要求合法 JSON、必填欄位和基本類型。參數為 null 視作省略。未知或越界參數令該項情景無法匹配，數值及拒答仍獨立評分。`runs_valid` 只統計成功解析且情景非空的回答。拒答、單位缺失或解析失敗不計入單位識別率。解析失敗不計入缺電誤報率。
+- **執行期間請關閉電腦睡眠。** Docker、模型進程、連線或帳戶故障會令整批停止，退出碼非零。`meta.json` 的當次 session 會標記為 `infrastructure`。修復環境後用原命令和原輸出目錄重跑。已完成紀錄及先前的工具回合檢查點會保留。若環境版本改變，請還原原映像及依賴或另用新目錄。
+- Connection errors, HTTP 429 and 5xx get up to five retries. HTTP 401/402/403/404 stop the batch immediately. Each request timeout gets one retry. If still timed out, the job counts as an error. Three consecutive such jobs in completion order stop the session before writing the third. HTTP 400/413/422 and malformed replies remain individual errors. Python exceptions, container OOM (137), sandbox timeouts and solver timeouts go back to the model. Calls made after the last saved checkpoint can incur charges again.
 
 ## 開發題試跑 / Development smoke test
 

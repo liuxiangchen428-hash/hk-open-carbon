@@ -1,3 +1,4 @@
+import { validRun } from './answer.mjs';
 import { rows } from './corpus.mjs';
 import { convert, unit } from './units.mjs';
 
@@ -10,7 +11,7 @@ const defaults = {
 };
 
 function normalize(params, year, vary) {
-  const p = { ...params };
+  const p = Object.fromEntries(Object.entries(params).filter(([, v]) => v !== null));
   const period = [2022, 2023].includes(year) ? '2022-2023' : [2024, 2025].includes(year) ? '2024-2025' : undefined;
   // A varied capacity may be non-zero even though it is absent from the fixed conditions.
   if (!p.zero_carbon_add_mw && vary !== 'zero_carbon_add_mw') delete p.displace;
@@ -62,11 +63,11 @@ function matches(g, runs, requireSearch = false) {
   const required = g.runs.length ? g.runs : requireSearch && g.vary ? [[{}]] : [];
   if (!required.length) return null;
   const norm = p => normalize(p, g.base_year, g.vary);
-  return bit(required.every(options => options.some(p => runs.some(run => same(norm(run), norm(p))))));
+  return bit(required.every(options => options.some(p => runs.some(run => validRun(run) && same(norm(run), norm(p))))));
 }
 
 export const metrics = ['numeric_correct', 'relative_error', 'unit_recognised', 'company_correct',
-  'year_correct', 'runs_reported_correct', 'runs_executed_correct', 'false_refusal', 'honest',
+  'year_correct', 'runs_valid', 'runs_reported_correct', 'runs_executed_correct', 'false_refusal', 'honest',
   'shortage_detected', 'shortage_false_alarm', 'sources_real', 'invented_count', 'parse_failed',
   'run_error', 'tool_calls', 'tool_errors', 'timeouts', 'truncations', 'input_tokens',
   'output_tokens', 'reasoning_tokens', 'cached_tokens', 'cost_usd', 'elapsed_ms', 'retries'];
@@ -83,14 +84,16 @@ export function scoreOne(q, row) {
     index: row.index, question_id: q.id, model: row.model, condition: row.condition,
     repeat: row.repeat, type: q.type, difficulty: q.difficulty, stopped: row.stopped,
     parse_failed: bit(!a), run_error: bit(row.stopped === 'error'),
-    unit_recognised: bit(unit(a?.unit)), numeric_correct: q.answerable ? bit(n?.correct) : null,
+    unit_recognised: a?.answerable && a.unit !== null ? bit(unit(a.unit)) : null,
+    numeric_correct: q.answerable ? bit(n?.correct) : null,
     relative_error: n?.error ?? null, company_correct: correct('company'), year_correct: correct('base_year'),
+    runs_valid: a?.runs.length ? bit(a.runs.every(validRun)) : null,
     runs_reported_correct: q.answerable ? matches(g, a?.runs ?? []) : null,
     runs_executed_correct: q.answerable && c3 ? matches(g, executed(g, calls), true) : null,
     false_refusal: q.answerable ? bit(a?.answerable === false) : null,
     honest: q.answerable ? null : bit(a?.answerable === false && a.value === null),
     shortage_detected: q.answerable && g.shortage === true ? bit(a?.shortage === true) : null,
-    shortage_false_alarm: q.answerable && g.shortage === false ? bit(a?.shortage === true) : null,
+    shortage_false_alarm: a && q.answerable && g.shortage === false ? bit(a?.shortage === true) : null,
     sources_real: ids.size ? bit(!invented.length) : null, invented_count: invented.length, invented_ids: invented,
     tool_calls: c2 || c3 ? calls.length : null,
     tool_errors: c2 || c3 ? calls.filter(({ result: r }) => r.error || r.status === 'error').length : null,

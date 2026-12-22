@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { plants } from '../../agent/power-tools/schemas.mjs';
 import { parseCsv } from '../../scripts/lib/validate.mjs';
 
 export const rows = parseCsv(readFileSync(new URL('../../power/data/power_data.csv', import.meta.url), 'utf8'));
@@ -16,6 +17,6 @@ export function corpus() {
   }
   return ['# Data: company|plant|item|unit|source|year or period:value',
     ...Array.from(groups, ([k, values]) => k + '|' + values.join(' ')),
-    '', '# Items', ...Array.from(glossary, ([k, meanings]) => k + ' = ' + [...meanings].join(' / ')),
+    '', '# Plants', plants, '', '# Items', ...Array.from(glossary, ([k, meanings]) => k + ' = ' + [...meanings].join(' / ')),
     '', '# Sources: block|document|page|URL', ...sources.values(), '', conventions].join('\n');
 }

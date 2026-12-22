@@ -34,6 +34,7 @@ test('timeout, invalid JSON and child exit are structured errors', async () => {
     const row = await bridge.call('check_run');
     assert.equal(row.status, 'error');
     assert.match(row.reason, reason);
+    assert.equal(!!row.fatal, !row.reason.includes('timed out'));
     await bridge.close();
   }
 });

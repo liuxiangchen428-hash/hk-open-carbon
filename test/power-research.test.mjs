@@ -49,7 +49,7 @@ test('round trip every observation, including tiny and missing values, without r
   const text = corpus();
   assert.equal(text, corpus());
   assert.ok(text.endsWith(conventions));
-  const data = text.split('\n\n# Items')[0].split('\n').slice(1);
+  const data = text.split('\n\n# Plants')[0].split('\n').slice(1);
   const recovered = data.flatMap(line => {
     const parts = line.split('|'), values = parts.pop();
     return values.split(' ').map(v => parts.join('|') + '|' + v);
@@ -76,7 +76,7 @@ test('supplied question and answer, invalid types, duplicate IDs, missing fields
   assert.deepEqual(suite.parseAnswer(content).answer, a);
   assert.equal(suite.parseAnswer(content.replace('json', '')).fence, 'plain');
   assert.equal(suite.parseAnswer(content + '\n```json\n{}\n```').parse_ok, false);
-  for (const patch of [{ shortage: undefined }, { source_ids: [null] }, { runs: [{ coal_mode: 0 }] }]) {
+  for (const patch of [{ shortage: undefined }, { source_ids: null }, { runs: [0] }]) {
     assert.equal(suite.parseAnswer('```json\n' + JSON.stringify({ ...a, ...patch }) + '\n```').parse_ok, false);
   }
 });

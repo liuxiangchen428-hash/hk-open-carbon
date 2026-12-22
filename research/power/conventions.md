@@ -8,6 +8,7 @@ These conventions define the scenario model. Results are estimates, not forecast
 - Base years: CLP 2021, 2022, 2023 and 2025. HKE 2022 to 2025.
 - Hourly demand in MW is in load_profiles.csv, columns such as CLP_2025. It covers all electricity to be served, including imports. The hourly shape is synthetic. A demand change scales every hour equally.
 - "Mean" below is the average of the 2022 and 2023 values, for every base year.
+- Efficiency, availability, plan_gas_share and the calorific value gaps are given in percent in the data table. Divide by 100 where a formula needs a fraction. The formula for CO2 factors already does this.
 
 ## CO2 factors (t/TJ, gross calorific value)
 
@@ -84,17 +85,17 @@ A negative result becomes zero. Then multiply by utilisation.
 | --- | --- | --- |
 | demand_change_pct | Change in demand and in electricity sold, in percent | 0 |
 | gas_add_mw | New gas capacity. It has the company's gas availability, and intensity = gas factor x 3.6 / 1000 / efficiency | 0 |
-| gas_add_efficiency | Efficiency of the new gas capacity, from 0 to 1 | the company's best gas unit |
+| gas_add_efficiency | Efficiency of the new gas capacity, greater than 0 and at most 1 | the company's best gas unit |
 | gas_retire_mw | Gas capacity removed. For CLP, remove BPC first, then BPD | 0 |
 | coal_retire_mw | Coal capacity removed | 0 |
 | coal_mode | caps, actual (L = actual coal output in the base year) or none (no limit) | caps |
 | coal_limit_gwh | Sets L directly and overrides coal_mode | none |
-| coal_share_max_pct | Sets L as a percentage of T and overrides coal_mode | none |
+| coal_share_max_pct | Sets L as a percentage of T and overrides coal_mode. Cannot be combined with coal_limit_gwh | none |
 | zero_carbon_add_mw | Added zero-carbon supply. Up to 90% of capacity is available in every hour at HK$1/MWh. It need not all be used | 0 |
 | displace | gas_first: normal cost order. coal_first: see below | gas_first |
 | cap_period | 2022-2023, 2024-2025, 2026-2029 or 2030+ | from the base year |
 
-With displace = coal_first, let C0 be the annual coal output of the same scenario without added zero carbon and with gas_first. Coal output is then reduced to max(0, min(C0 - Z, L)), and stays above that level only where coal is needed to avoid a shortage.
+With displace = coal_first, let C0 be the annual coal output of the same scenario without added zero carbon and with gas_first. Let F = max(0, min(C0 - Z, L)), or max(0, C0 - Z) if there is no limit L. Coal output is reduced to F and stays above F only where coal is needed to avoid a shortage. To model this, require annual coal output of at least F and add HK$1,000/MWh to the cost of coal for dispatch only. Leave this amount out of reported fuel cost. Where F equals L, allow a small numerical tolerance.
 
 ## Reported results
 

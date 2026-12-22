@@ -8,7 +8,8 @@ const array = (a, test) => Array.isArray(a) && a.every(test);
 const nonnegative = x => Number.isFinite(x) && x >= 0;
 const nullable = (x, test) => x === null || test(x);
 const { company, base_year, ...params } = schemas.find(s => s.name === 'run_dispatch').parameters.properties;
-const fields = a => object(a) && nullable(a.company, v => company.enum.includes(v)) &&
+const string = x => typeof x === 'string';
+const fields = a => object(a) && nullable(a.company, string) &&
   nullable(a.base_year, Number.isInteger) && nullable(a.shortage, v => typeof v === 'boolean');
 
 function scenario(run) {
@@ -20,9 +21,26 @@ function scenario(run) {
   });
 }
 
-export const parseAnswer = raw => parseFenced(raw, a => fields(a) && typeof a.answerable === 'boolean' &&
-  nullable(a.value, Number.isFinite) && nullable(a.unit, text) && array(a.runs, scenario) &&
-  array(a.source_ids, text) && array(a.assumptions, text));
+// Only the shape of an answer determines parse success. Score parameter errors separately.
+export function parseAnswer(raw) {
+  const parsed = parseFenced(raw, a => fields(a) && typeof a.answerable === 'boolean' &&
+    nullable(a.value, Number.isFinite) && nullable(a.unit, string) && array(a.runs, object) &&
+    Array.isArray(a.source_ids) && Array.isArray(a.assumptions));
+  if (parsed.parse_ok) parsed.answer.assumptions = parsed.answer.assumptions.filter(string);
+  return parsed;
+}
+
+export function validRun(run) {
+  if (!object(run) || (run.coal_limit_gwh != null && run.coal_share_max_pct != null)) return false;
+  return Object.entries(run).every(([key, value]) => {
+    if (value === null) return true;
+    if (!Object.hasOwn(params, key)) return false;
+    const spec = params[key];
+    if (spec.enum) return spec.enum.includes(value);
+    return Number.isFinite(value) && value >= (spec.minimum ?? -Infinity) &&
+      value <= (spec.maximum ?? Infinity) && value > (spec.exclusiveMinimum ?? -Infinity);
+  });
+}
 
 function validTarget(t) {
   return t === 'no_shortage' || (object(t) && Object.keys(t).length === 1 &&
@@ -31,7 +49,8 @@ function validTarget(t) {
 
 export const parseQuestions = raw => parseLines(raw, (q, invalid) => {
   const g = q.gold;
-  if (!text(q.type) || !/^[A-F]$/.test(q.type) || !fields(g) || typeof g.compare_abs !== 'boolean' ||
+  if (!text(q.type) || !/^[A-F]$/.test(q.type) || !fields(g) || !nullable(g.company, v => company.enum.includes(v)) ||
+      typeof g.compare_abs !== 'boolean' ||
       !nullable(g.tolerance_rel, nonnegative) || !nullable(g.tolerance_abs, nonnegative) ||
       !array(g.runs, choices => array(choices, scenario) && choices.length > 0) ||
       (q.type === 'A' && g.runs.length)) invalid();

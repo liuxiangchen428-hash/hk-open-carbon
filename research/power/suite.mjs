@@ -1,3 +1,4 @@
+import { InfrastructureError } from '../agent/infrastructure.mjs';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createBridge, python } from '../../agent/power-tools/bridge.mjs';
@@ -35,9 +36,12 @@ export function prepare(condition, question) {
 export async function environment(groups) {
   const env = {};
   if (groups.some(g => g.startsWith('C3'))) {
-    const run = (...args) => execFileSync(python, args, { encoding: 'utf8', windowsHide: true }).trim();
+    const run = (...args) => {
+      try { return execFileSync(python, args, { encoding: 'utf8', windowsHide: true, stdio: 'pipe' }).trim(); }
+      catch { throw new InfrastructureError('C3 Python unavailable. Check power/.venv and pip.'); }
+    };
     env.C3 = { python: run('--version'), pip_freeze: run('-m', 'pip', 'freeze') };
-    if (!env.C3.pip_freeze.includes('pypsa==')) throw new Error('Install power/requirements.txt in power/.venv');
+    if (!env.C3.pip_freeze.includes('pypsa==')) throw new InfrastructureError('Install power/requirements.txt in power/.venv.');
   }
   if (groups.includes('C2')) env.C2 = await dockerEnvironment();
   return env;
@@ -62,7 +66,7 @@ function ids(r) {
 
 export async function openJob(condition, config, history, env) {
   if (!condition.startsWith('C3')) {
-    return { call: (_, args) => runPython(args?.code, config.python, env?.C2?.id), close() {} };
+    return { call: (_, args) => runPython(args?.code, config.sandbox, env?.C2?.id), close() {} };
   }
   const bridge = createBridge({ timeoutMs: config.tool_timeout_ms ?? 240000, onDiagnostic() {} });
   try {
@@ -70,6 +74,7 @@ export async function openJob(condition, config, history, env) {
       // An unmet minimum can still cache a closest run.
       if (!['run_dispatch', 'find_minimum'].includes(name) || (result.status !== 'ok' && !result.closest)) continue;
       const replay = await bridge.call(name, args);
+      if (replay.fatal) throw new InfrastructureError('Power process failed during replay. Check power/.venv.');
       if (JSON.stringify(ids(result)) !== JSON.stringify(ids(replay))) throw new Error('Power replay run_id mismatch');
     }
     return bridge;

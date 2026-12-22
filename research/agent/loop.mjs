@@ -1,3 +1,4 @@
+import { InfrastructureError } from './infrastructure.mjs';
 import { runTool } from '../../agent/tools/tools.mjs';
 import { run_python } from './python-sandbox.mjs';
 import { prepare } from './conditions.mjs';
@@ -11,12 +12,17 @@ export function cost(usage, price) {
 
 export async function runLoop(options) {
   const { suite, condition, config = {}, resume, environment } = options;
-  const job = await suite?.openJob(condition, config, resume?.tool_calls ?? [], environment);
-  try { return await execute(options, job); }
-  finally { await job?.close(); }
+  let job;
+  try {
+    job = await suite?.openJob(condition, config, resume?.tool_calls ?? [], environment);
+    return await execute(options, job);
+  } catch (e) {
+    if (e instanceof InfrastructureError) options.onInfrastructure?.(e);
+    throw e;
+  } finally { await job?.close(); }
 }
 
-async function execute({ question, condition, data, adapter, config = {}, suite,
+async function execute({ signal, question, condition, data, adapter, config = {}, suite,
   checkpoint = () => {}, resume, shouldStop = () => false }, job) {
   const start = performance.now();
   const { tools, messages } = (suite?.prepare ?? prepare)(condition, question, data);
@@ -37,20 +43,25 @@ async function execute({ question, condition, data, adapter, config = {}, suite,
   };
 
   while (state.rounds.length < (config.max_rounds ?? 10)) {
+    signal?.throwIfAborted();
     if (shouldStop(state)) return finish('cost_limit');
     const at = utc();
     const began = performance.now();
     let reply;
     try {
-      reply = await adapter.complete({ messages: state.messages, tools, params });
+      reply = await adapter.complete({ messages: state.messages, tools, params, signal });
     } catch (e) {
+      signal?.throwIfAborted();
+      if (job?.failed) throw new InfrastructureError('Power process exited. Check power/.venv.');
+      if (e instanceof InfrastructureError) throw e;
       const retries = e.retries ?? [];
       state.retries += retries.length;
       const error = e.safe ? e.message : 'Model request failed';
       state.rounds.push({ at, finish_reason: null, retries, error, elapsed_ms: performance.now() - began });
       if (state.rounds.length === 1) state.input_tokens = state.output_tokens = state.reasoning_tokens = state.cached_tokens = null;
-      return finish('error', '', error);
+      return { ...finish('error', '', error), ...(e.requestTimeout && { request_timeout: true }) };
     }
+    if (job?.failed) throw new InfrastructureError('Power process exited. Check power/.venv.');
     const { message, tool_calls, usage, model_returned, raw_id, retries = [] } = reply;
     state.rounds.push({ at, response_attempt_at: reply.at ?? at, model_returned, raw_id, usage, finish_reason: reply.finish_reason ?? null,
       retries, elapsed_ms: performance.now() - began });
@@ -65,6 +76,7 @@ async function execute({ question, condition, data, adapter, config = {}, suite,
     if (!tool_calls.length) return finish('final', message.content);
 
     for (const { id, name, args } of tool_calls) {
+      signal?.throwIfAborted();
       const t = performance.now();
       let result;
       try {
@@ -72,12 +84,14 @@ async function execute({ question, condition, data, adapter, config = {}, suite,
           result = { status: 'error', reason: 'Tool unavailable in this condition.' };
         } else if (job) {
           result = await job.call(name, args);
+          if (result.fatal) throw new InfrastructureError('Power solver process failed. Check power/.venv and dependencies.');
         } else if (name === 'run_python') {
           result = await run_python(args?.code, config.python);
         } else {
           result = runTool(name, args, data);
         }
-      } catch {
+      } catch (e) {
+        if (e instanceof InfrastructureError) throw e;
         result = { status: 'error', reason: 'Tool execution failed.' };
       }
       state.tool_calls.push({ id, name, args, result, elapsed_ms: performance.now() - t });

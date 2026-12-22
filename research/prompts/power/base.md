@@ -26,6 +26,8 @@ Scenario parameters:
 - coal_limit_gwh or coal_share_max_pct sets a direct annual coal limit in GWh or percent of demand. Use at most one. Either overrides coal_mode.
 - zero_carbon_add_mw adds zero-carbon supply in MW.
 - displace selects normal cost order (gas_first) or displacement of coal by available additional zero-carbon energy before gas (coal_first).
-- cap_period selects the regulatory period for caps.
+- cap_period selects the regulatory period for caps: 2022-2023, 2024-2025, 2026-2029 or 2030+. The default follows the base year.
+
+Use only these parameter names in runs and omit parameters you did not change. If the question involves anything outside this list, leave it out of runs and mention it in assumptions.
 
 Units are case sensitive. For mass use kg, t, kt or Mt, optionally followed by CO2e or CO2. For intensity use gCO2e/kWh, kgCO2e/kWh, tCO2e/MWh or tCO2e/GWh. CO2e may also be CO2 or omitted. For electricity use kWh, MWh, GWh or TWh. For heat use GJ, TJ or PJ. For power use kW, MW or GW. For percentages use %. For money and prices use HKD, HKDmillion, HKD/MWh or HKD/GJ.

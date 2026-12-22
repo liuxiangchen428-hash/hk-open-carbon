@@ -1,3 +1,4 @@
+import { InfrastructureError } from '../infrastructure.mjs';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 export const utc = () => new Date().toISOString();
@@ -33,35 +34,54 @@ export function transport(config, protocol, { fetchImpl = fetch, wait = sleep } 
   const url = endpoint(config.endpoint);
   checkExtra(config.request_extra);
   return {
-    async complete({ messages, tools, params }) {
+    async complete({ messages, tools, params, signal }) {
       const key = process.env[config.key_env];
-      if (!key) throw new Error('Missing API credential');
+      if (!key) throw new InfrastructureError('Missing API credential. Check key_env.');
       const body = JSON.stringify({ ...config.request_extra, ...protocol.request(config, messages, tools, params) });
       const retries = [];
       const failure = (reason) => Object.assign(new Error(reason), { retries, safe: true });
+      let timeouts = 0;
       for (;;) {
+        signal?.throwIfAborted();
         const at = utc();
-        let response;
+        const timeout = AbortSignal.timeout(config.timeout_ms ?? 120000);
+        let status, after, raw;
         try {
-          response = await fetchImpl(url, {
-            method: 'POST', redirect: 'error', signal: AbortSignal.timeout(config.timeout_ms ?? 120000),
+          const response = await fetchImpl(url, {
+            method: 'POST', redirect: 'error', signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
             headers: { 'content-type': 'application/json', ...protocol.headers(key) }, body,
           });
-        } catch { throw failure('Transport failure or timeout'); }
-        const status = response.status;
-        if (status === 429 || (status >= 500 && status <= 599)) {
-          await response.body?.cancel?.();
-          if (retries.length >= 5) throw failure('HTTP ' + status);
-          const after = response.headers?.get?.('retry-after');
+          status = response.status;
+          if (status >= 200 && status < 300) raw = await response.json();
+          else {
+            after = response.headers?.get?.('retry-after');
+            response.body?.cancel?.().catch(() => {});
+          }
+        } catch (e) {
+          signal?.throwIfAborted();
+          if (timeout.aborted || e.name === 'TimeoutError' || e.name === 'AbortError') {
+            if (++timeouts > 1) throw Object.assign(failure('Model request timed out'), { requestTimeout: true });
+            status = 'timeout';
+          } else if (e instanceof SyntaxError) {
+            throw failure('Invalid or unsafe provider response');
+          } else status = 'connection';
+        }
+        if ([401, 402, 403, 404].includes(status)) {
+          throw new InfrastructureError('HTTP ' + status + '. Check credentials, balance and endpoint.', retries);
+        }
+        if (typeof status === 'string' || status === 429 || (status >= 500 && status <= 599)) {
+          if (status !== 'timeout' && retries.length - timeouts >= 5) {
+            const reason = status === 'connection' ? 'Network connection failed' : 'HTTP ' + status;
+            throw new InfrastructureError(reason + ' after five retries. Check network, quota and provider.', retries);
+          }
           const requested = Number.isFinite(Number(after)) ? Number(after) * 1000 : Date.parse(after) - Date.now();
           const delay_ms = Math.min(2147483647, Math.max(1000 * 2 ** retries.length, requested || 0));
           retries.push({ at, status, delay_ms });
-          await wait(delay_ms);
+          await wait(delay_ms, undefined, { signal });
           continue;
         }
         if (status < 200 || status >= 300) throw failure('HTTP ' + status);
         try {
-          const raw = await response.json();
           const result = protocol.response(raw);
           if (JSON.stringify(result).includes(key)) throw new Error('Credential reflected');
           return { ...result, retries, at };
