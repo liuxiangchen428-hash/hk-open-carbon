@@ -133,13 +133,17 @@ const scoringInputs = ['power', 'research/power', ':(exclude)power/tests',
   'research/setup.mjs', 'research/package.json', 'research/package-lock.json', 'package.json', 'package-lock.json',
   ':(exclude,glob)data/**/README.md', ':(exclude)agent/tools/README.md', ':(exclude)sources/README.md'];
 
-export function verifyRevision(original, current, cwd = root) {
-  if (original === current) return;
+export function verifyRevision(original, current, cwd = root, suite = 'household') {
+  if (original === current) return [];
   const valid = (s) => typeof s === 'string' && /^[a-f0-9]{40}$/.test(s);
   if (!valid(original) || !valid(current)) throw new Error('Invalid scoring commit');
-  const changes = execFileSync('git', ['diff', '--name-only', '--no-renames', '--no-ext-diff',
+  const changes = execFileSync('git', ['diff', '--name-only', '-z', '--no-renames', '--no-ext-diff',
     original, current, '--', ...scoringInputs], { cwd, encoding: 'utf8' });
-  if (changes) throw new Error('Experiment inputs changed. Score at the run commit.\n' + changes);
+  const files = changes.split('\0').filter(Boolean);
+  if (files.length && (suite !== 'power' || files.includes('power/data/power_data.csv'))) {
+    throw new Error('Experiment inputs changed. Score at the run commit.\n' + files.join('\n'));
+  }
+  return files;
 }
 
 export function scoreFiles({ runs, questions, out, suite = 'household' }, commit = revision()) {
@@ -151,7 +155,7 @@ export function scoreFiles({ runs, questions, out, suite = 'household' }, commit
   if (meta.questions_sha256 !== source.questions_sha256) {
     throw new Error('Question file does not match the run');
   }
-  verifyRevision(meta.commit, commit);
+  const changed = verifyRevision(meta.commit, commit, root, suite);
   const byId = new Map(source.questions.map((q) => [q.id, q]));
   const reviewed = isPower ? undefined : new Set(loadData().factors.filter((f) => f.status === 'reviewed').map((f) => f.id));
   const seen = new Set();
@@ -169,12 +173,14 @@ export function scoreFiles({ runs, questions, out, suite = 'household' }, commit
   const keys = ['model', 'condition'];
   const summary = summarize(rows, keys, selected);
   const resources = summary.map((row) => Object.fromEntries(Object.entries(row)
-    .filter(([k]) => keys.includes(k) || /^(n$|input_tokens|output_tokens|reasoning_tokens|cached_tokens|cost_usd|elapsed_ms|retries)/.test(k))));
+    .filter(([k]) => keys.includes(k) || (isPower && /^(fully_correct|gas_label_match|forced_final)_/.test(k))
+      || /^(n$|input_tokens|output_tokens|reasoning_tokens|cached_tokens|cost_usd|elapsed_ms|retries)/.test(k))));
   const files = { details: rows, summary, by_type_difficulty: summarize(rows, [...keys, 'type', 'difficulty'], selected), resources };
   for (const [key, table] of Object.entries(files)) atomic(join(out, key + '.csv'), csv(table));
   atomic(join(out, 'score-meta.json'), JSON.stringify({
     suite, run_commit: meta.commit, scoring_commit: commit, questions_sha256: source.questions_sha256,
-    revision_check: meta.commit === commit ? 'same_commit' : 'matching_inputs',
+    revision_check: changed.length ? 'code_changed' : meta.commit === commit ? 'same_commit' : 'matching_inputs',
+    ...(isPower && { changed_files: changed }),
   }, null, 2) + '\n');
   return { scored: rows.length, groups: summary.length };
 }

@@ -1,3 +1,5 @@
+import http from 'node:http';
+import https from 'node:https';
 import { InfrastructureError } from '../infrastructure.mjs';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -29,8 +31,33 @@ export function checkExtra(extra) {
   }
 }
 
+// Use the caller's AbortSignal for the entire request, including a stalled body.
+// HTTP is available for loopback tests only. transport validates the production URL.
+export function nodeRequest(url, { method, headers, body, signal }) {
+  const client = new URL(url).protocol === 'https:' ? https : http;
+  return new Promise((resolve, reject) => {
+    const req = client.request(url, { method, headers, signal, timeout: 0 }, res => {
+      const status = res.statusCode;
+      if (status < 200 || status >= 300) {
+        resolve({ status, headers: new Headers(res.headers) });
+        res.destroy();
+        return;
+      }
+      const chunks = [];
+      res.on('data', chunk => chunks.push(chunk));
+      res.on('error', reject);
+      res.on('end', () => resolve({
+        status, json: () => JSON.parse(Buffer.concat(chunks).toString('utf8')),
+      }));
+    });
+    req.on('error', reject);
+    req.setSocketKeepAlive(true, 30000);
+    req.end(body);
+  });
+}
+
 // Exclude provider error bodies, headers and transport exceptions from logs.
-export function transport(config, protocol, { fetchImpl = fetch, wait = sleep } = {}) {
+export function transport(config, protocol, { fetchImpl = nodeRequest, wait = sleep } = {}) {
   const url = endpoint(config.endpoint);
   checkExtra(config.request_extra);
   return {
@@ -66,7 +93,7 @@ export function transport(config, protocol, { fetchImpl = fetch, wait = sleep } 
             throw failure('Invalid or unsafe provider response');
           } else status = 'connection';
         }
-        if ([401, 402, 403, 404].includes(status)) {
+        if ((status >= 300 && status < 400) || [401, 402, 403, 404].includes(status)) {
           throw new InfrastructureError('HTTP ' + status + '. Check credentials, balance and endpoint.', retries);
         }
         if (typeof status === 'string' || status === 429 || (status >= 500 && status <= 599)) {

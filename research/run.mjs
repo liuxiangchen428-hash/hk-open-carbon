@@ -39,14 +39,14 @@ function modelConfig(m, isPower) {
     limits?.timeout_ms, limits?.output_limit, m.tool_timeout_ms]) {
     if (x != null && !positiveInt(x)) throw new Error('Expected a positive integer limit');
   }
-  const { input = null, output = null } = m.usd_per_million ?? {};
-  if ([input, output].some((v) => v !== null && !dollars(v))) throw new Error('Invalid token price');
+  const { input = null, output = null, cached_input = null } = m.usd_per_million ?? {};
+  if ([input, output, cached_input].some((v) => v !== null && !dollars(v))) throw new Error('Invalid token price');
   return { ...settings, max_rounds: m.max_rounds ?? 10, max_tokens: m.max_tokens ?? 2048,
     ...(isPower && { tool_timeout_ms: m.tool_timeout_ms ?? 240000 }),
     [isPower ? 'sandbox' : 'python']: {
       timeout_ms: limits?.timeout_ms ?? (isPower ? 120000 : 10000), output_limit: limits?.output_limit ?? 8192,
     },
-    usd_per_million: { input, output } };
+    usd_per_million: { input, output, ...(cached_input != null && { cached_input }) } };
 }
 
 export function plan(questions, models, groups, repeats, allowed = conditions) {
@@ -64,14 +64,14 @@ export function plan(questions, models, groups, repeats, allowed = conditions) {
   return jobs;
 }
 
-function upperBound(jobs, configs) {
+function upperBound(jobs, configs, isPower) {
   let total = 0;
   for (const { model } of jobs) {
     const m = configs[model];
     if (!m.max_input_tokens) return null;
     const perCall = cost({ input_tokens: m.max_input_tokens, output_tokens: m.max_tokens }, m.usd_per_million);
     if (perCall === null) return null;
-    total += perCall * m.max_rounds;
+    total += perCall * (m.max_rounds + (isPower ? 1 : 0));
   }
   return total;
 }
@@ -161,7 +161,7 @@ export async function batch({ questions, questions_sha256, models, groups, repea
   }
   const records = recover(path, jobs, dry);
   const pending = jobs.filter((job) => !records.has(job.index));
-  if (dry) return { combinations: jobs.length, remaining: pending.length, upper_usd: upperBound(pending, configs) };
+  if (dry) return { combinations: jobs.length, remaining: pending.length, upper_usd: upperBound(pending, configs, isPower) };
   if (!pending.length) {
     orderRecords(path, records);
     if (!existing.ended_at) {

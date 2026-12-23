@@ -7,7 +7,9 @@ import { utc } from './adapters/http.mjs';
 
 export function cost(usage, price) {
   if (!usage || price?.input == null || price?.output == null) return null;
-  return (usage.input_tokens * price.input + usage.output_tokens * price.output) / 1e6;
+  const cached = price.cached_input == null ? 0 : Math.min(usage.input_tokens, Math.max(0, usage.cached_tokens ?? 0));
+  return ((usage.input_tokens - cached) * price.input + cached * (price.cached_input ?? price.input)
+    + usage.output_tokens * price.output) / 1e6;
 }
 
 export async function runLoop(options) {
@@ -25,7 +27,8 @@ export async function runLoop(options) {
 async function execute({ signal, question, condition, data, adapter, config = {}, suite,
   checkpoint = () => {}, resume, shouldStop = () => false }, job) {
   const start = performance.now();
-  const { tools, messages } = (suite?.prepare ?? prepare)(condition, question, data);
+  const maxRounds = config.max_rounds ?? 10;
+  const { tools, messages } = suite ? suite.prepare(condition, question, maxRounds) : prepare(condition, question, data);
   const params = { max_tokens: config.max_tokens ?? 2048,
     temperature: config.supports_temperature === false ? null : config.temperature ?? 0 };
   const state = resume ?? {
@@ -35,16 +38,25 @@ async function execute({ signal, question, condition, data, adapter, config = {}
   const previousTime = state.elapsed_ms;
   const update = () => {
     state.elapsed_ms = previousTime + performance.now() - start;
-    state.cost_usd = cost(state.input_tokens === null ? null : state, config.usd_per_million);
+    const price = config.usd_per_million;
+    // Cache reports can be missing or exceed input on an individual turn.
+    if (state.input_tokens === null || price?.input == null || price.output == null) state.cost_usd = null;
+    else if (price.cached_input == null) state.cost_usd = cost(state, price);
+    else state.cost_usd = state.rounds.reduce((total, r) => total + (cost(r.usage, price) ?? 0), 0);
   };
   const finish = (stopped, final_text = '', error = null) => {
     update();
     return { ...state, ended_at: utc(), stopped, final_text, ...(suite?.parseAnswer ?? parseAnswer)(final_text), error };
   };
 
-  while (state.rounds.length < (config.max_rounds ?? 10)) {
+  while (state.rounds.length < maxRounds + (suite?.finalPrompt ? 1 : 0)) {
     signal?.throwIfAborted();
     if (shouldStop(state)) return finish('cost_limit');
+    // The checkpoint precedes this message, so resuming reconstructs it exactly once.
+    if (state.rounds.length === maxRounds && !state.forced_final) {
+      state.messages.push({ role: 'user', content: suite.finalPrompt });
+      state.forced_final = true;
+    }
     const at = utc();
     const began = performance.now();
     let reply;
@@ -74,6 +86,7 @@ async function execute({ signal, question, condition, data, adapter, config = {}
       return finish('length', message.content);
     }
     if (!tool_calls.length) return finish('final', message.content);
+    if (state.forced_final) return finish('max_rounds', message.content);
 
     for (const { id, name, args } of tool_calls) {
       signal?.throwIfAborted();

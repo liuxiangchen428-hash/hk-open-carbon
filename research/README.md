@@ -50,16 +50,23 @@ node research/run.mjs --suite power --questions test/fixtures/example-power.json
 node research/score.mjs --suite power --questions PATH_TO_ORIGINAL_JSONL --runs research/runs/power --out research/runs/power/scores
 ```
 
-- 模型設定可用 `tool_timeout_ms`（C3 預設 240000）、`sandbox.timeout_ms`（C2 預設 120000）及 `sandbox.output_limit`（預設 8192）。發電實驗忽略 `python`，家庭實驗仍只讀 `python`。可用 `request_extra` 加供應商選項，例如 `{"thinking":{"type":"enabled"}}`，不得覆寫訊息、工具、模型、輸出上限或溫度，禁止密鑰。思考與快取 token 明細缺失時為 null，費率算法不變。
+- 模型設定可用 `tool_timeout_ms`（C3 預設 240000）、`sandbox.timeout_ms`（C2 預設 120000）及 `sandbox.output_limit`（預設 8192）。發電實驗忽略 `python`，家庭實驗仍只讀 `python`。可用 `request_extra` 加供應商選項，例如 `{"thinking":{"type":"enabled"}}`，不得覆寫訊息、工具、模型、輸出上限或溫度，禁止密鑰。思考與快取 token 明細缺失時為 null。建議發電實驗使用 `max_rounds: 30`、`max_tokens: 64000`、`timeout_ms: 1200000`，並先核對供應商的上限。
+- **題目保密時，請將 `--out` 指向倉庫以外的目錄。** `runs.jsonl` 和 `pending/` 均含題目全文。
+- 發電組預設可用 10 輪工具，每輪可呼叫多次。用完最後一輪仍有呼叫時，程式先執行工具並保存檢查點，再帶原工具定義和 `final.md` 請求一次作答。這次仍受費用上限約束。若模型再要求工具，保留文字評分，記為 `max_rounds`，不再執行工具。遇到環境故障可從檢查點重試，對話中只保留一次作答提示。家庭組沒有這個額外回合。
+- 兩套實驗均可在 `usd_per_million` 加非負的 `cached_input`。每次回覆的美元費用為 `((輸入 − 快取) × input + 快取 × cached_input + 輸出 × output) / 1000000`。快取數缺失按 0 計，最多計至該次輸入數。未設定快取價時按一般輸入價計，設定檔紀錄省略此欄。`upper_usd` 不計快取折扣，發電組按 `max_rounds + 1` 次、家庭組按 `max_rounds` 次估算。
 - Power JSONL uses the fixture shape, types A–F, difficulty 1–3 and zh-Hant, zh-Hans or en. Gold runs are required scenarios with alternative settings inside each group. For inverse searches supply vary and target separately from fixed conditions. Reported runs are a flat array. The base prompt lists fields and units.
-- Scoring converts compatible units, applies the larger absolute or relative allowance and compares reported scenarios separately from successful C3 calls. Source checks validate distinct structured IDs against the CSV. Tool errors count explicit errors. Results use the same four CSVs as household.
+- Scoring converts compatible units, applies the larger absolute or relative allowance and compares reported scenarios separately from successful C3 calls. Source checks accept CSV block and row IDs plus this record’s own tool result IDs, including baseline, result, previous and closest runs. Tool errors count explicit errors. Results use the same four CSVs as household.
 - Each C3 job owns a bridge. Successful simulations are replayed and their identifiers checked on resume. Raw results remain under tool_calls. Only compact results enter messages. Changing the suite, prompts, C2 tag, image ID, Python version or installed packages requires a new output directory.
 
 ### 公平評分與故障恢復 / Scoring and recovery
 
 - 格式檢查只要求合法 JSON、必填欄位和基本類型。參數為 null 視作省略。未知或越界參數令該項情景無法匹配，數值及拒答仍獨立評分。`runs_valid` 只統計成功解析且情景非空的回答。拒答、單位缺失或解析失敗不計入單位識別率。解析失敗不計入缺電誤報率。
+- 單位區分大小寫。評分接受繁簡中文、英文別名、全角符號及下標。質量、電量、熱量及金額可加每年後綴，功率、強度、單價及百分比不可。CO2、CO2e 及未標氣體的同類單位可比較數值，氣體標籤另計。`mt`、`MT`、`tons`、`kwh` 及百分點不採用。
+- 四份 CSV 均包含三項新指標。主指標 `fully_correct` 要求數值正確且沒有漏報標準答案中的缺電。誤報另計。無資料題沿用 `honest`，解析失敗計 0。`gas_label_match` 只在標準單位標明 CO2 或 CO2e 且回答為可答並提供數值時比較口徑。此時漏標或無法識別計 0，拒答及解析失敗留空。家庭組的可答題未作答則計 0。`forced_final` 表示已要求最後一次作答，舊紀錄按 0 計。
+- 重新評分須使用原題目檔。若兩次提交不同，請保留本地 Git 歷史。發電組拒絕 `power/data/power_data.csv` 的變動，其餘評分輸入變動會在 `score-meta.json` 記為 `code_changed` 並列入 `changed_files`。相同提交或輸入一致時分別記為 `same_commit` 或 `matching_inputs`，清單為空。續跑仍須使用原提交、提示和模型設定。
+- 兩套實驗均使用 HTTPS，TCP keep-alive 間隔 30 秒。`timeout_ms` 涵蓋等候回應標頭及讀完整個回應，沒有另設 300 秒限制。遇到重新導向會停止，不會跟隨網址。
 - **執行期間請關閉電腦睡眠。** Docker、模型進程、連線或帳戶故障會令整批停止，退出碼非零。`meta.json` 的當次 session 會標記為 `infrastructure`。修復環境後用原命令和原輸出目錄重跑。已完成紀錄及先前的工具回合檢查點會保留。若環境版本改變，請還原原映像及依賴或另用新目錄。
-- Connection errors, HTTP 429 and 5xx get up to five retries. HTTP 401/402/403/404 stop the batch immediately. Each request timeout gets one retry. If still timed out, the job counts as an error. Three consecutive such jobs in completion order stop the session before writing the third. HTTP 400/413/422 and malformed replies remain individual errors. Python exceptions, container OOM (137), sandbox timeouts and solver timeouts go back to the model. Calls made after the last saved checkpoint can incur charges again.
+- Connection errors, HTTP 429 and 5xx get up to five retries. HTTP 3xx and 401/402/403/404 stop the batch immediately. Each request timeout gets one retry. If still timed out, the job counts as an error. Three consecutive such jobs in completion order stop the session before writing the third. HTTP 400/413/422 and malformed replies remain individual errors. Python exceptions, container OOM (137), sandbox timeouts and solver timeouts go back to the model. Calls made after the last saved checkpoint can incur charges again.
 
 ## 開發題試跑 / Development smoke test
 
@@ -71,8 +78,8 @@ Run the preview first. Only the maintainer should run a paid smoke test, by remo
 node research/run.mjs --questions ../05_开发题/dev.jsonl --ids dev-A-001,dev-A-002 --config research/models.example.json --models openai-example --conditions C0,C1,C2,C3 --repeats 1 --out research/runs/smoke --dry-run
 ```
 
-使用原題目檔評分。若提交版本不同，程式會在本地比對兩個 Git 版本。只改說明文件可重新評分。資料、工具、提示、檢索、實驗或評分程式有變動時，請回到原版本。續跑仍須使用原提交。
-Score against the original question file. When the Git commits differ, both must be available locally. Documentation changes allow rescoring. Changes to the data, tools, prompts, retrieval, runner or scoring code require the original version. Resuming a batch still requires the original commit.
+家庭組使用原題目檔評分。若提交版本不同，程式會在本地比對兩個 Git 版本。只改說明文件可重新評分。資料、工具、提示、檢索、實驗或評分程式有變動時，請回到原版本。續跑仍須使用原提交。
+For household runs, score against the original question file. When the Git commits differ, both must be available locally. Documentation changes allow rescoring. Changes to the data, tools, prompts, retrieval, runner or scoring code require the original version. Resuming a batch still requires the original commit.
 
 ```sh
 node research/score.mjs --runs research/runs/smoke --questions ../05_开发题/dev.jsonl --out research/runs/smoke/scores
@@ -85,7 +92,7 @@ node research/score.mjs --runs research/runs/smoke --questions ../05_开发题/d
 Copy the example to the ignored `research/models.json` or pass `--config`. Each entry names an adapter, full HTTPS endpoint, provider model ID and key environment variable. The default requested temperature is zero. Disable it explicitly for models that require provider defaults. Null means no temperature was sent. Rate limits and server errors get up to five retries. Transport errors and HTTP bodies never go to the transcript.
 
 - `openai-compatible` 使用 Chat Completions 格式。 / Uses Chat Completions, including compatible DashScope, DeepSeek and OpenRouter endpoints. Set `token_field` to `max_tokens` or `max_completion_tokens`. Responses-only models need another adapter.
-- `anthropic` 使用 Messages 格式。 / Uses a separate system field, content blocks and grouped tool results. Input totals include reported cache reads and writes. Cost estimates use uniform input/output rates, without cache discounts or tiered prices.
+- `anthropic` 使用 Messages 格式。 / Uses a separate system field, content blocks and grouped tool results. Input totals include reported cache reads and writes. Optional `usd_per_million.cached_input` prices cache reads separately. Cache writes use the normal input rate.
 - `usd_per_million.input` 及 `output` 由維護者填寫。未填時只計 token。 / Supply USD per million input and output tokens. Missing prices produce null costs. Dry-run bounds also require `max_input_tokens`, the provider input ceiling per call. The estimate assumes that ceiling and `max_tokens` on every round. It excludes failed requests and provider-specific charges.
 - `--max-cost-usd` 須有價格，按每次回覆記帳，達到上限後停止下一次呼叫。 / A spend limit requires prices and serialises requests. One response may cross the cap. Missing usage stops a budgeted run. A charge incurred before an interrupted response cannot be recovered from the API.
 - `--models`、`--conditions`、`--ids` 用逗號分隔。 / Use comma-separated selections. Defaults are the four main conditions, three repeats, one concurrent job and ten model rounds. Set `--concurrency` to change parallelism, and configure `max_rounds`, `max_tokens`, `timeout_ms`, `python.timeout_ms` and `python.output_limit` per model.
