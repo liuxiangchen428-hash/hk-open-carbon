@@ -22,11 +22,13 @@ const list = (s) => s.split(',').map((v) => v.trim());
 
 function modelConfig(m, isPower) {
   checkExtra(m?.request_extra);
-  const allowed = ['model', 'adapter', 'endpoint', 'key_env', 'supports_temperature', 'temperature',
+  const allowed = ['model', 'adapter', 'endpoint', 'key_env', 'supports_temperature', 'temperature', 'stream',
     'max_tokens', 'max_rounds', 'max_input_tokens', 'token_field', 'timeout_ms', 'python', 'sandbox', 'usd_per_million', 'request_extra', 'tool_timeout_ms'];
   if (!m || Object.keys(m).some((k) => !allowed.includes(k)) ||
       !Object.hasOwn(adapters, m.adapter) || typeof m.model !== 'string' || !m.model.trim() ||
       typeof m.key_env !== 'string' || !/^[A-Za-z_][A-Za-z_0-9]*$/.test(m.key_env) ||
+      (m.stream !== undefined && typeof m.stream !== 'boolean') ||
+      (m.adapter === 'anthropic' && m.stream === true) ||
       (m.temperature !== undefined && !Number.isFinite(m.temperature)) ||
       (m.supports_temperature !== undefined && typeof m.supports_temperature !== 'boolean') ||
       ![undefined, 'max_tokens', 'max_completion_tokens'].includes(m.token_field)) {
@@ -143,6 +145,7 @@ export async function batch({ questions, questions_sha256, models, groups, repea
     meta.ended_at = session.ended_at = utc();
     session.stopped = 'infrastructure';
     session.reason = error.message;
+    if (error.retries.length) session.retries = error.retries;
     save(metaPath, meta);
     throw error;
   };
@@ -220,7 +223,8 @@ export async function batch({ questions, questions_sha256, models, groups, repea
       if (failure.signal.aborted) return;
       timeoutStreak = row.request_timeout ? timeoutStreak + 1 : 0;
       if (timeoutStreak === 3) {
-        throw new InfrastructureError('Three consecutive model request timeouts after retry. Check the network or provider.');
+        throw new InfrastructureError('Three consecutive model request timeouts after retry. Check the network or provider.',
+          row.rounds.at(-1).retries);
       }
       account(job, row);
       if (row.stopped === 'cost_limit') break;

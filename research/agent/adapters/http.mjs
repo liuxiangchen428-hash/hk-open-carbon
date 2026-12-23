@@ -15,7 +15,7 @@ export function endpoint(url) {
 
 export function checkExtra(extra) {
   if (extra === undefined) return;
-  const blocked = new Set(['model', 'messages', 'tools', 'system', 'temperature', 'maxtokens',
+  const blocked = new Set(['model', 'messages', 'tools', 'system', 'temperature', 'maxtokens', 'stream', 'streamoptions',
     'maxoutputtokens', 'maxcompletiontokens', 'maxnewtokens', 'headers', 'prototype', 'constructor']);
   function unsafe(value) {
     if (typeof value === 'string') return /(?:^|\s)(?:sk-|Bearer\s+|AKIA[A-Z0-9]{16})/i.test(value);
@@ -46,9 +46,10 @@ export function nodeRequest(url, { method, headers, body, signal }) {
       const chunks = [];
       res.on('data', chunk => chunks.push(chunk));
       res.on('error', reject);
-      res.on('end', () => resolve({
-        status, json: () => JSON.parse(Buffer.concat(chunks).toString('utf8')),
-      }));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        resolve({ status, text: () => text, json: () => JSON.parse(text) });
+      });
     });
     req.on('error', reject);
     req.setSocketKeepAlive(true, 30000);
@@ -70,22 +71,26 @@ export function transport(config, protocol, { fetchImpl = nodeRequest, wait = sl
       let timeouts = 0;
       for (;;) {
         signal?.throwIfAborted();
-        const at = utc();
+        const at = utc(), start = performance.now();
         const timeout = AbortSignal.timeout(config.timeout_ms ?? 120000);
-        let status, after, raw;
+        let status, after, raw, code;
         try {
           const response = await fetchImpl(url, {
             method: 'POST', redirect: 'error', signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
             headers: { 'content-type': 'application/json', ...protocol.headers(key) }, body,
           });
           status = response.status;
-          if (status >= 200 && status < 300) raw = await response.json();
-          else {
+          if (status >= 200 && status < 300) {
+            raw = config.stream ? protocol.parseStream(await response.text()) : await response.json();
+            if (protocol.interrupted?.(raw)) status = 'interrupted';
+          } else {
             after = response.headers?.get?.('retry-after');
             response.body?.cancel?.().catch(() => {});
           }
         } catch (e) {
           signal?.throwIfAborted();
+          const errorCode = e.code ?? e.cause?.code;
+          if (typeof errorCode === 'string' && /^[A-Z][A-Z0-9_]{1,40}$/.test(errorCode)) code = errorCode;
           if (timeout.aborted || e.name === 'TimeoutError' || e.name === 'AbortError') {
             if (++timeouts > 1) throw Object.assign(failure('Model request timed out'), { requestTimeout: true });
             status = 'timeout';
@@ -98,12 +103,13 @@ export function transport(config, protocol, { fetchImpl = nodeRequest, wait = sl
         }
         if (typeof status === 'string' || status === 429 || (status >= 500 && status <= 599)) {
           if (status !== 'timeout' && retries.length - timeouts >= 5) {
-            const reason = status === 'connection' ? 'Network connection failed' : 'HTTP ' + status;
+            const reason = status === 'interrupted' ? 'Model service interrupted the reply'
+              : status === 'connection' ? 'Network connection failed' : 'HTTP ' + status;
             throw new InfrastructureError(reason + ' after five retries. Check network, quota and provider.', retries);
           }
           const requested = Number.isFinite(Number(after)) ? Number(after) * 1000 : Date.parse(after) - Date.now();
           const delay_ms = Math.min(2147483647, Math.max(1000 * 2 ** retries.length, requested || 0));
-          retries.push({ at, status, delay_ms });
+          retries.push({ at, status, delay_ms, elapsed_ms: performance.now() - start, ...(code && { code }) });
           await wait(delay_ms, undefined, { signal });
           continue;
         }
