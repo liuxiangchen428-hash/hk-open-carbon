@@ -95,9 +95,13 @@ node research/score.mjs --runs research/runs/smoke --questions ../05_开发题/d
 
 複製 `models.example.json` 至已忽略的 `research/models.json`，或指定 `--config`。每個模型需有完整 HTTPS 端點、模型名、介面及環境變數名。溫度預設為零。若模型不支援，請設 `supports_temperature: false`，程式會省略該參數並記錄 null，表示供應商預設值未知。遇到 429 或 5xx 最多重試五次。為避免洩漏認證資料，錯誤紀錄只保留狀態和重試資料。
 
-Copy the example to the ignored `research/models.json` or pass `--config`. Each entry names an adapter, full HTTPS endpoint, provider model ID and key environment variable. The default requested temperature is zero. Disable it explicitly for models that require provider defaults. Null means no temperature was sent. Rate limits and server errors get up to five retries. Transport errors and HTTP bodies never go to the transcript.
+Copy the example to the ignored `research/models.json` or pass `--config`. Each entry names an adapter, full HTTPS endpoint, provider model ID and key environment variable. The default requested temperature is zero. Disable it explicitly for models that require provider defaults. Null means no temperature was sent. Rate limits and server errors get up to five retries. Retry logs retain timing, status and filtered error codes. They exclude exception text, response bodies and headers.
 
 - `openai-compatible` 使用 Chat Completions 格式。 / Uses Chat Completions, including compatible DashScope, DeepSeek and OpenRouter endpoints. Set `token_field` to `max_tokens` or `max_completion_tokens`. Responses-only models need another adapter.
+- **長時間推理的 OpenAI 相容模型建議在模型設定直接加 `"stream": true`。** 試跑時曾有連線在約 60 秒沒有回應資料後被中途斷開。單純延長 `timeout_ms` 或設定 TCP keep-alive 仍可能遇到這個問題。串流讓服務商在生成期間陸續傳送資料，程式收完後才拼接文字、推理內容、工具呼叫及用量。若服務商直接回傳普通 JSON，仍照常解析。
+- `stream` 只接受布林值。省略時請求和 `meta.json` 都不加此欄。啟用時自動送出 `"stream_options": {"include_usage": true}`。兩個欄位都不能放進 `request_extra`。`anthropic` 不支援開啟串流。變更設定後請使用新的輸出目錄。
+- 串流缺少 `[DONE]` 或結束原因、收到錯誤事件或斷線時，按連線故障重試。無論是否串流，`insufficient_system_resource` 和 `aborted` 都按服務中斷重試，`length` 仍按輸出截斷處理。最多重試五次，仍失敗就停止整批。每次重試記錄該次嘗試的 `elapsed_ms` 和可用的安全錯誤代碼。因環境故障停批時，若有重試，請查看 `meta.json` 當次 session 的 `retries`。
+- **斷線或服務中斷的請求缺少完整用量，不計入程式記錄的費用，服務商仍可能收費。**
 - `anthropic` 使用 Messages 格式。 / Uses a separate system field, content blocks and grouped tool results. Input totals include reported cache reads and writes. Optional `usd_per_million.cached_input` prices cache reads separately. Cache writes use the normal input rate.
 - `usd_per_million.input` 及 `output` 由維護者填寫。未填時只計 token。 / Supply USD per million input and output tokens. Missing prices produce null costs. Dry-run bounds also require `max_input_tokens`, the provider input ceiling per call. The estimate assumes that ceiling and `max_tokens` on every round. It excludes failed requests and provider-specific charges.
 - `--max-cost-usd` 須有價格，按每次回覆記帳，達到上限後停止下一次呼叫。 / A spend limit requires prices and serialises requests. One response may cross the cap. Missing usage stops a budgeted run. A charge incurred before an interrupted response cannot be recovered from the API.
