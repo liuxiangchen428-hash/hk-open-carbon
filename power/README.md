@@ -64,24 +64,24 @@ Direct JSONL requests are objects with `id`, `name` and `args`. Close stdin to s
 
 ## 替代次序與費用 · Displacement and fuel costs
 
-預設 `gas_first` 按燃料成本調度，`coal_floor_gwh` 為 null。選用 `coal_first` 時，先從快取取得或求解同一情景在沒有新增零碳輸入、按 `gas_first` 調度時的燃煤量 C0。新增零碳電按可用電量 Z 逐度頂替燃煤，煤電用完再頂替燃氣。Z 為新增容量（MW）乘 90% 及 8,760 小時，再除以 1,000 換算為 GWh。
+`displace` 指新增零碳電優先替代哪種發電，沒有新增時不影響結果。預設 `gas_first` 按燃料成本調度，先替代燃氣、再替代燃煤，`coal_floor_gwh` 為 null。選用 `coal_first` 時，先從快取取得或求解同一情景在沒有新增零碳輸入、按 `gas_first` 調度時的燃煤量 C0。新增零碳電按可用電量 Z 逐度頂替燃煤，煤電用完再頂替燃氣。Z 為新增容量（MW）乘 90% 及 8,760 小時，再除以 1,000 換算為 GWh。
 
-For `coal_first`, the annual floor is `max(0, min(C0 − Z, coal_limit_gwh))`. Omit the upper bound when uncapped. The baseline for C0 keeps all other scenario settings. The model uses available energy before dispatch, so `zero_carbon_gwh` can be smaller than Z. Actual coal generation can exceed the floor to avoid shortages. A small numerical tolerance applies when both bounds coincide.
+`displace` controls which generation additional zero-carbon supply replaces first. It has no effect without an addition. Under `gas_first` the normal cost order displaces gas before coal. The names do not designate which units run first. For `coal_first`, the annual floor is `max(0, min(C0 − Z, coal_limit_gwh))`. Omit the upper bound when uncapped. The baseline for C0 keeps all other scenario settings. The model uses available energy before dispatch, so `zero_carbon_gwh` can be smaller than Z. Actual coal generation can exceed the floor to avoid shortages. A small numerical tolerance applies when both bounds coincide.
 
 `fuel_cost_hkd` 只計本地機組的燃料費，不包括購電、投資、缺電罰款、過剩成本、優先替煤的附加成本或其他費用。模型不能模擬燃料價格變化。固定採用 2025 年價格來設定煤先於氣的次序。預設燃煤量由排放上限及歷史使用率決定。2022 年中電燃煤每兆瓦時的燃料成本高於燃氣，仍使用約 83% 的燃煤上限。
 
 Reported fuel cost sums local generation in MWh times the corresponding fuel cost per MWh at fixed 2025 prices. It excludes purchases, investment, penalties, dispatch premiums and all other expenses. The model cannot simulate fuel price changes.
 
-中電龍鼓灘 C、D 組按成本分配的發電量在個別年份與公布值相差近三成。請採用燃氣合計，引用龍鼓灘時只報兩組總和。 / CLP's cost-based Black Point C/D split can differ from published figures by nearly 30% in some years. Use `fuels.gas.gwh` for total gas generation, including any new gas units. For Black Point alone, report only `output_gwh.BPC + output_gwh.BPD`.
+中電龍鼓灘 C、D 組按成本分配的發電量與公布值相差最多近五成（2024 年）。請採用燃氣合計，引用龍鼓灘時只報兩組總和。 / CLP's cost-based Black Point C/D split can differ from published figures by nearly half, as in 2024. Use `fuels.gas.gwh` for total gas generation, including any new gas units. For Black Point alone, report only `output_gwh.BPC + output_gwh.BPD`.
 
 ## 資料及口徑 · Data and interpretation
 
 - 查詢以公司、電廠（預設 ALL）、年份或時期及項目為鍵。無年份的 IPCC 資料請省略年份和時期。項目說明由 CSV 直接產生。 / The schema glossary comes from the CSV. Missing years are never substituted. The first identical observation wins. Conflicting duplicates abort loading.
-- 中電基準年為 2021、2022、2023、2025，港燈為 2022 至 2025。只用 2022、2023 校準。 / Only 2022 and 2023 calibrate intensities, efficiency and historical utilisation. Prices always use 2025. The supplied synthetic demand profiles use a 365-day calendar even in 2024.
+- 中電基準年為 2021 至 2025，港燈為 2022 至 2025。只用 2022、2023 校準。 / Base years cover 2021–2025 for CLP and 2022–2025 for HKE. Only 2022 and 2023 calibrate intensities, efficiency and historical utilisation. Prices always use 2025. The supplied synthetic demand profiles use a 365-day calendar even in 2024.
 - `coal_mode` 預設 caps，另可選 actual 或 none。直接給定 GWh 或百分比會覆蓋模式，兩者不可並用。2021 年沒有預設上限及基準變化。 / The two direct coal bounds are mutually exclusive. The default caps run is unavailable in 2021, so baseline_change is null even when a non-default run is possible.
 - 在 caps 模式下，Z 是新增零碳容量按可用率推算的全年電量，實際接收量另見 `zero_carbon_gwh`。港燈各期均以總需求扣除 Z。自 2030 年起，中電按青山、龍鼓灘的參考接收量比例分攤 Z 與計劃輸入的差額，港燈按 Z 修正南丫上限。推算的燃煤上界若為負數，先歸零再乘歷史使用率。
 - For caps, use annual available zero-carbon energy before dispatch. HKE subtracts it from demand in every period. From 2030, CLP splits the signed deviation from planned imports between CP and BP using their reference intakes. HKE adjusts the Lamma cap by the full available amount. Floor the implied coal quantity at zero before applying historical utilisation. Other coal modes and direct bounds retain their original dispatch constraints.
-- 燃煤上限是上界，實際發電可更低。缺電低於 0.01 GWh 視作無缺電。 / Both emissions targets also require no shortage. Pass `target` as `"no_shortage"`, `{"emissions_max_kt": number}` or `{"intensity_max_kg_per_kwh": number}`. Omit the varied field. The binary search assumes monotone feasibility on the 10 MW grid. solve_count excludes cache hits.
+- 燃煤上限是上界，實際發電可更低。全年缺電量達 0.01 GWh 即視作缺電。此時排放只涵蓋實際供應的電量，不列每度售電排放或其基準變化。 / At or above 0.01 GWh of annual unserved energy, emissions cover only the electricity supplied. Intensity per kWh sold is null. Both intensity changes are null if either scenario has a shortage. Both emissions targets also require no shortage. Pass `target` as `"no_shortage"`, `{"emissions_max_kt": number}` or `{"intensity_max_kg_per_kwh": number}`. Omit the varied field. The binary search assumes monotone feasibility on the 10 MW grid. solve_count excludes cache hits.
 - `compare_runs` 對相同公司的兩個結果計算第二次減第一次的差額。 / LMDI uses total demand, fossil output divided by demand and mean fuel intensity. Zero quantities use the specified small positive limit. Totals can differ at floating-point precision.
 - 三份來源檔已逐一計算 SHA-256。資料表現有記錄均已核對，港燈 2024–2025 年計劃燃氣比例直接取自 `power_data.csv` 的 G12-001。 / All current observations are verified. SHA-256 covers `power_data.csv`, `load_profiles.csv` and the archived generator `make_load.py`. Future unverified inputs trigger a warning with their row IDs.
 

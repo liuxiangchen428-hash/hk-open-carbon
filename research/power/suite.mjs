@@ -9,13 +9,16 @@ import { dockerEnvironment, runPython } from './docker.mjs';
 export { parseAnswer, parseQuestions } from './answer.mjs';
 export { scoreOne, metrics } from './score.mjs';
 
-export const conditions = ['C0', 'C1', 'C2', 'C3', 'C3-no-check', 'C3-no-minimum'];
-const prompts = Object.fromEntries(['base', 'final', ...conditions].map(k =>
+export const conditions = ['C0', 'C1', 'C2', 'C3', 'C3-no-check', 'C3-no-minimum', 'C2-free'];
+const prompts = Object.fromEntries(['base', 'final', 'scenarios', 'scenarios-free', ...conditions].map(k =>
   [k, readFileSync(new URL('../prompts/power/' + k + '.md', import.meta.url), 'utf8')]));
 export const finalPrompt = prompts.final.trim();
 const material = corpus();
+const freeMaterial = corpus({ includeConventions: false });
+const usesPython = condition => condition === 'C2' || condition === 'C2-free';
 export const promptHashes = Object.fromEntries(Object.entries(prompts).map(([k, s]) => [k + '.md', sha(s)]));
 promptHashes.corpus = sha(material);
+promptHashes['corpus-free'] = sha(freeMaterial);
 const pythonTool = {
   name: 'run_python',
   description: 'Run Python with PyPSA and HiGHS. Each call is fresh, with no saved variables or files. Read CSVs in /data. No network. Disable solver logs as they count toward the output limit.',
@@ -24,12 +27,15 @@ const pythonTool = {
 
 export function prepare(condition, question, maxRounds = 10) {
   if (!conditions.includes(condition)) throw new Error('Unknown power condition');
-  const reference = ['C1', 'C2'].includes(condition) ? material : '';
+  const free = condition === 'C2-free';
+  const reference = free ? freeMaterial : ['C1', 'C2'].includes(condition) ? material : '';
+  const scenarios = free ? prompts['scenarios-free'] : prompts.scenarios;
+  const base = prompts.base.trim().replace('{scenarios}', scenarios.trim());
   const omit = { 'C3-no-check': 'check_run', 'C3-no-minimum': 'find_minimum' };
   const tools = condition.startsWith('C3') ? schemas.filter(s => s.name !== omit[condition])
-    : condition === 'C2' ? [pythonTool] : [];
+    : usesPython(condition) ? [pythonTool] : [];
   const instructions = prompts[condition].trim().replaceAll('{max_rounds}', String(maxRounds));
-  const system = [prompts.base.trim(), instructions, reference].filter(Boolean).join('\n\n');
+  const system = [base, instructions, reference].filter(Boolean).join('\n\n');
   return { tools, reference, messages: [
     { role: 'system', content: system }, { role: 'user', content: question.question },
   ] };
@@ -45,7 +51,7 @@ export async function environment(groups) {
     env.C3 = { python: run('--version'), pip_freeze: run('-m', 'pip', 'freeze') };
     if (!env.C3.pip_freeze.includes('pypsa==')) throw new InfrastructureError('Install power/requirements.txt in power/.venv.');
   }
-  if (groups.includes('C2')) env.C2 = await dockerEnvironment();
+  if (groups.some(usesPython)) env.C2 = await dockerEnvironment();
   return env;
 }
 

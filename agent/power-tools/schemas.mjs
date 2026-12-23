@@ -23,7 +23,7 @@ const scenario = {
   coal_mode: { enum: ['caps', 'actual', 'none'] },
   coal_limit_gwh: positive, coal_share_max_pct: { type: 'number', minimum: 0, maximum: 100 },
   displace: { enum: ['gas_first', 'coal_first'],
-    description: 'coal_first displaces coal one kWh per available kWh of additional zero-carbon supply and matches gas_first when there is no addition.' },
+    description: 'Which generation the additional zero-carbon supply replaces first. gas_first (default) follows the normal cost order, so gas is replaced before coal. coal_first replaces coal, one kWh per available kWh. Neither means that gas or coal units run first. No effect without additional zero-carbon supply.' },
   cap_period: { enum: [...new Set(rows.filter(r => r.item.startsWith('cap_')).map(r => r.period))] },
 };
 
@@ -36,7 +36,7 @@ export const schemas = [
   define('get_power_data', 'Look up a published value with provenance. Specify year or period when applicable. Plant defaults to ALL. Items: ' + glossary,
     { company: { enum: [...new Set(rows.map(r => r.company))] }, item: { enum: [...items.keys()] },
       plant: { description: plants, enum: [...new Set(rows.map(r => r.plant))] }, year, period: text }, ['company', 'item']),
-  define('run_dispatch', 'Estimate one utility year with hourly dispatch. Default coal_mode is caps. Set at most one direct coal limit (GWh or percent). Report assumptions and shortage. fuel_cost_hkd covers local plant fuel only and excludes electricity purchases, investment and other costs. The model cannot simulate fuel price changes. CLP plant splits are indicative only. Report total gas generation and use BPC + BPD for Black Point.',
+  define('run_dispatch', 'Estimate one utility year with hourly dispatch. Default coal_mode is caps. Set at most one direct coal limit (GWh or percent). Report assumptions and shortage. intensity_kg_per_kwh is null when there is a shortage, because demand is not met. fuel_cost_hkd covers local plant fuel only and excludes electricity purchases, investment and other costs. The model cannot simulate fuel price changes. CLP plant splits are indicative only. Report total gas generation and use BPC + BPD for Black Point.',
     scenario, ['company', 'base_year']),
   define('find_minimum', 'Search 0–6000 MW in 10 MW steps. Omit the varied field. All targets require no shortage.',
     { ...scenario, vary: { enum: ['gas_add_mw', 'zero_carbon_add_mw'] },

@@ -24,7 +24,11 @@ Installation needs network access. The research install downloads the [CPython W
 
 執行及評分均加 `--suite power`。預設的 `household` 仍採用下文家庭問答格式及 WASI。兩套實驗請分開輸出。先用 `--concurrency 1`，每個 C3 作業約用 0.6 GB，每個 C2 容器最多 2 GiB。
 
-Power C0 receives only the question. C1 and C2 receive the same full corpus without retrieval. Only C2 can read hourly profiles and use PyPSA directly. C3 uses all five power tools. C3-no-check and C3-no-minimum omit check_run and find_minimum respectively.
+Power C0 receives only the question. C1 and C2 receive the same full corpus without retrieval. C2 and C2-free can read hourly profiles and use PyPSA directly in the same isolated Docker image. C3 uses all five power tools. C3-no-check and C3-no-minimum omit check_run and find_minimum respectively.
+
+預設仍為 `C0,C1,C2,C3`。另選 `--conditions C2-free` 時，模型取得與 C2 相同的資料表、電廠、項目和來源，以及同一個 Python 工具和兩份 CSV。提示不提供建模約定及情景參數名稱，模型自行選擇方法並在 `assumptions` 說明，`runs` 留空。工具次數、錯誤、逾時及截斷按 C2 的規則統計。`C3-no-check` 保留供測試，正式實驗不選。
+
+**合併後請重新執行 `node research/power/docker.mjs build`。** 資料更新會改變映像標籤。兩組 Python 實驗都需要新映像。舊試跑 `dev-deepseek-1` 和 `dev-flash-20` 的資料表與新版不同，新版會拒絕重評。請保留原始紀錄。
 
 ### Windows
 
@@ -62,7 +66,9 @@ node research/score.mjs --suite power --questions PATH_TO_ORIGINAL_JSONL --runs 
 
 - 格式檢查只要求合法 JSON、必填欄位和基本類型。參數為 null 視作省略。未知或越界參數令該項情景無法匹配，數值及拒答仍獨立評分。`runs_valid` 只統計成功解析且情景非空的回答。拒答、單位缺失或解析失敗不計入單位識別率。解析失敗不計入缺電誤報率。
 - 單位區分大小寫。評分接受繁簡中文、英文別名、全角符號及下標。質量、電量、熱量及金額可加每年後綴，功率、強度、單價及百分比不可。CO2、CO2e 及未標氣體的同類單位可比較數值，氣體標籤另計。`mt`、`MT`、`tons`、`kwh` 及百分點不採用。
-- 四份 CSV 均包含三項新指標。主指標 `fully_correct` 要求數值正確且沒有漏報標準答案中的缺電。誤報另計。無資料題沿用 `honest`，解析失敗計 0。`gas_label_match` 只在標準單位標明 CO2 或 CO2e 且回答為可答並提供數值時比較口徑。此時漏標或無法識別計 0，拒答及解析失敗留空。家庭組的可答題未作答則計 0。`forced_final` 表示已要求最後一次作答，舊紀錄按 0 計。
+- 四份 CSV 均包含下列指標。主指標 `fully_correct` 要求數值正確，且標準答案指定的公司、基準年均相符。標準答案有缺電時須報缺電，無缺電時可填 false 或 null，標準答案為 null 時不檢查缺電。無資料題沿用 `honest`，解析失敗計 0。
+- 補充指標 `strict_correct` 在完全答對的基礎上，還要求 `runs_reported_correct` 不為 0。沒有指定情景時沿用主指標。C2-free 的情景參數未受約束，`runs_reported_correct` 和 `strict_correct` 均留空。
+- `gas_label_match` 只在標準單位標明 CO2 或 CO2e 且回答為可答並提供數值時比較口徑。此時漏標或無法識別計 0，拒答及解析失敗留空。家庭組的可答題未作答則計 0。`forced_final` 表示已要求最後一次作答，舊紀錄按 0 計。
 - 重新評分須使用原題目檔。若兩次提交不同，請保留本地 Git 歷史。發電組拒絕 `power/data/power_data.csv` 的變動，其餘評分輸入變動會在 `score-meta.json` 記為 `code_changed` 並列入 `changed_files`。相同提交或輸入一致時分別記為 `same_commit` 或 `matching_inputs`，清單為空。續跑仍須使用原提交、提示和模型設定。
 - 兩套實驗均使用 HTTPS，TCP keep-alive 間隔 30 秒。`timeout_ms` 涵蓋等候回應標頭及讀完整個回應，沒有另設 300 秒限制。遇到重新導向會停止，不會跟隨網址。
 - **執行期間請關閉電腦睡眠。** Docker、模型進程、連線或帳戶故障會令整批停止，退出碼非零。`meta.json` 的當次 session 會標記為 `infrastructure`。修復環境後用原命令和原輸出目錄重跑。已完成紀錄及先前的工具回合檢查點會保留。若環境版本改變，請還原原映像及依賴或另用新目錄。

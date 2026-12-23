@@ -26,10 +26,15 @@ PRICE_YEAR = assume("prices", 2025,
                     "Fixed 2025 fuel prices put coal ahead of gas. Caps and historical utilisation set "
                     "default coal generation. In 2022 CLP used about 83% of the cap even though coal "
                     "fuel cost more per MWh than gas.")
+assume("capacity_2024", 2024,
+       "龍鼓灘 D2 機組於 2024 年投產，2024 年全年計入容量。",
+       "Black Point D2 was commissioned in 2024 and is counted for the whole of 2024.")
+assume("utilisation_2024", 1.04,
+       "中電 2024 年實際燃煤量約為上限推算量的 104%，高於假定的約 84%。按預設上限估算的 2024 年排放比公布值低約 6%。",
+       "Actual CLP coal output in 2024 was about 104% of the cap-implied amount, above the assumed 84% or so. With the default limit, modelled 2024 emissions are about 6% below the published figure.")
 assume("plant_split", ["BPC", "BPD"],
-       "龍鼓灘 C、D 組按成本分配發電量，個別年份與公布值相差近三成。只引用兩組合計，勿單獨引用分組估算。",
-       "The cost-based Black Point C/D split differs from published output by nearly 30% in some "
-       "years. Cite only the combined output of the two groups.")
+       "龍鼓灘 C、D 組按成本分配發電量，與公布值相差最多近五成（2024 年）。只引用兩組合計，勿單獨引用分組估算。",
+       "The cost-based Black Point C/D split can differ from published output by nearly half, as in 2024. Cite only the combined output of the two groups.")
 GAS_PROXY = assume("proxy", "2024-2025", "港燈燃氣借用龍鼓灘係數，早期用此期",
                    "Use Black Point gas factors for HKE, with this period for the early gap.")
 assume("single_bus", True, "不計備用、啟停、網絡限制或互聯",
@@ -43,11 +48,14 @@ assume("coal_oil", "combined calibration", "港燈合併煤及燃油用量校準
        "Calibrate the HKE coal factor using combined coal and oil consumption.")
 assume("hke_renewables", "gas and coal", "港燈總輸出中少於 0.2% 的可再生能源視作燃氣和燃煤發電",
        "Treat HKE renewable output (under 0.2% of total output) as gas and coal generation.")
-assume("co2_only", "CO2", "新增燃氣機組和燃油機組只計 CO2，不另計甲烷和氧化亞氮",
-       "Count CO2 only for new gas units and oil units. No separate CH4 or N2O calculation.")
+assume("co2_only", "CO2",
+       "新增燃氣機組和燃油機組只計 CO2，不另計甲烷和氧化亞氮，二氧化碳當量因此低估不足 0.5%",
+       "Count CO2 only for new gas units and oil units. This understates their CO2e by less than 0.5%.")
 assume("a1_reserve", [2022, 2023], "青山 A1 雖為應急備用，仍計入 2022–2023 年容量",
        "Include Castle Peak A1 in 2022–2023 capacity despite its emergency reserve role.")
-SHORTAGE = assume("shortage", 100000, "每兆瓦時缺電罰款（港元）", "Shortage penalty in HKD/MWh.")
+SHORTAGE = assume("shortage", 100000,
+       "每兆瓦時缺電罰款（港元）。缺電情景未能滿足需求，排放只涵蓋實際供應的電量，不列每度電排放。",
+       "Shortage penalty in HKD/MWh. A scenario with a shortage does not meet demand. Its emissions cover only the electricity supplied, and emissions per kWh sold are not reported.")
 SPILL = assume("spill", 0.01, "每兆瓦時過剩成本（港元）", "Spill cost in HKD/MWh.")
 PREMIUM = assume("coal_first", 1000,
                  "新增零碳電按可用電量逐度頂替燃煤，煤電用完再頂替燃氣。附加成本以港元／兆瓦時計，僅供調度。",

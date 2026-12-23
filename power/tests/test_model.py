@@ -38,7 +38,7 @@ def test_parameters(engine):
                                                 utilisation=utilisation(r, c))))
 
 
-CASES = [(c, y, mode) for c, years in (("CLP", (2021, 2022, 2023, 2025)),
+CASES = [(c, y, mode) for c, years in (("CLP", (2021, 2022, 2023, 2024, 2025)),
                                        ("HKE", (2022, 2023, 2024, 2025)))
          for y in years for mode in ("actual", "caps") if not (mode == "caps" and y == 2021)]
 

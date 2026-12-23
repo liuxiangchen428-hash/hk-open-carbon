@@ -27,15 +27,26 @@ function score(gold, answer = {}, row = {}) {
     { ...record, answer: { ...a, ...answer }, ...row });
 }
 
-test('six conditions share a base, the two reference texts match and the ablations omit just one tool', () => {
+test('seven conditions share a base, the two reference texts match and the ablations omit just one tool', () => {
   const groups = suite.conditions.map(c => suite.prepare(c, q));
   const base = readFileSync(join(root, 'research/prompts/power/base.md'), 'utf8').trim();
-  for (const g of groups) {
-    assert.ok(g.messages[0].content.startsWith(base + '\n\n'));
+  for (const [i, g] of groups.entries()) {
+    const file = suite.conditions[i] === 'C2-free' ? 'scenarios-free.md' : 'scenarios.md';
+    const scenarios = readFileSync(join(root, 'research/prompts/power', file), 'utf8').trim();
+    assert.ok(g.messages[0].content.startsWith(base.replace('{scenarios}', scenarios) + '\n\n'));
+    assert.doesNotMatch(g.messages[0].content, /\{(?:scenarios|max_rounds)\}/);
     assert.equal(g.messages[1].content, q.question);
   }
-  assert.deepEqual(groups.map(g => !!g.reference), [false, true, true, false, false, false]);
+  assert.deepEqual(groups.map(g => !!g.reference), [false, true, true, false, false, false, true]);
   assert.equal(groups[1].reference, groups[2].reference);
+  const free = groups[6];
+  assert.equal(groups[2].reference, free.reference + '\n\n' + conventions);
+  assert.doesNotMatch(free.messages[0].content, /Modelling conventions|coal_mode|gas_first|demand_change_pct|utilisation/);
+  assert.deepEqual(free.tools, groups[2].tools);
+  assert.equal(suite.promptHashes['corpus-free'], sha(free.reference));
+  for (const file of ['scenarios.md', 'scenarios-free.md', 'C2-free.md']) {
+    assert.equal(suite.promptHashes[file], sha(readFileSync(join(root, 'research/prompts/power', file))));
+  }
   const names = groups.map(g => g.tools.map(t => t.name));
   assert.deepEqual(names.slice(0, 3), [[], [], ['run_python']]);
   assert.deepEqual(names[3], ['get_power_data', 'run_dispatch', 'find_minimum', 'compare_runs', 'check_run']);
@@ -54,7 +65,7 @@ test('round trip every observation, including tiny and missing values, without r
     const parts = line.split('|'), values = parts.pop();
     return values.split(' ').map(v => parts.join('|') + '|' + v);
   });
-  assert.equal(recovered.length, 711);
+  assert.equal(recovered.length, 741);
   assert.deepEqual(recovered.sort(), rows.map(r =>
     [r.company, r.plant, r.item, r.unit, r.block, (r.year || r.period || '-') + ':' + (r.value || 'N/A')].join('|')).sort());
   assert.ok(recovered.some(s => s.endsWith(':N/A')));
@@ -175,7 +186,7 @@ test('power dry run, metadata, resume guard and all score files', async t => {
   t.after(() => rmSync(out, { recursive: true, force: true }));
   const opts = { ...source, suite: 'power', out, models: { mock: config }, repeats: 1, commit: 'fixture',
     groups: ['C0', 'C1'], adapterFor: () => fake([{ content }]) };
-  assert.equal((await batch({ ...opts, dry: true, groups: suite.conditions, adapterFor: undefined })).remaining, 6);
+  assert.equal((await batch({ ...opts, dry: true, groups: suite.conditions, adapterFor: undefined })).remaining, 7);
   assert.equal((await batch(opts)).completed, 2);
   const metaPath = join(out, 'meta.json');
   const meta = json(metaPath);

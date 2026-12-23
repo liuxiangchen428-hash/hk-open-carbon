@@ -58,12 +58,8 @@ def prices(r, c):
 def actual(r, c, year):
     if c == "HKE":
         return r(c, "sent_out_coal_oil", year)
-    total = 0
-    for plant in ("CPA", "CPB"):
-        intensity = r(c, "intensity_sent_out", year, plant, allow_na=True)
-        if intensity is not None:
-            total += r(c, "ghg", year, plant) / intensity
-    return total
+    # Keep signed sent-out values, including CPA's net consumption in 2024–25.
+    return sum(r(c, "sent_out", year, plant) for plant in ("CPA", "CPB"))
 
 
 def calibration(r, c):
@@ -96,8 +92,8 @@ def capacities(r, c, y):
 
     return dict(BPC=group("BPC") - (r(c, "capacity", 2022) - r(c, "capacity", 2021) if y == 2021 else 0),
                 BPD=r(c, "unit_capacity_d1", 2025, "BPD") +
-                    (r(c, "unit_capacity_d2", 2025, "BPD") if y == 2025 else 0),
-                CP=group("CPB") + (r(c, "unit_capacity_a4", 2025, "CPA") if y == 2025
+                    (r(c, "unit_capacity_d2", 2025, "BPD") if y >= 2024 else 0),
+                CP=group("CPB") + (r(c, "unit_capacity_a4", 2025, "CPA") if y >= 2024
                                    else r(c, "capacity", 2020, "CPA")),
                 PB=r(c, "capacity", 2024, "PB"))
 
