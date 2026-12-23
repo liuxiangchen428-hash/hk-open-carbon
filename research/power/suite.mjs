@@ -10,8 +10,9 @@ export { parseAnswer, parseQuestions } from './answer.mjs';
 export { scoreOne, metrics } from './score.mjs';
 
 export const conditions = ['C0', 'C1', 'C2', 'C3', 'C3-no-check', 'C3-no-minimum'];
-const prompts = Object.fromEntries(['base', ...conditions].map(k =>
+const prompts = Object.fromEntries(['base', 'final', ...conditions].map(k =>
   [k, readFileSync(new URL('../prompts/power/' + k + '.md', import.meta.url), 'utf8')]));
+export const finalPrompt = prompts.final.trim();
 const material = corpus();
 export const promptHashes = Object.fromEntries(Object.entries(prompts).map(([k, s]) => [k + '.md', sha(s)]));
 promptHashes.corpus = sha(material);
@@ -21,13 +22,14 @@ const pythonTool = {
   parameters: { type: 'object', properties: { code: { type: 'string' } }, required: ['code'], additionalProperties: false },
 };
 
-export function prepare(condition, question) {
+export function prepare(condition, question, maxRounds = 10) {
   if (!conditions.includes(condition)) throw new Error('Unknown power condition');
   const reference = ['C1', 'C2'].includes(condition) ? material : '';
   const omit = { 'C3-no-check': 'check_run', 'C3-no-minimum': 'find_minimum' };
   const tools = condition.startsWith('C3') ? schemas.filter(s => s.name !== omit[condition])
     : condition === 'C2' ? [pythonTool] : [];
-  const system = [prompts.base.trim(), prompts[condition].trim(), reference].filter(Boolean).join('\n\n');
+  const instructions = prompts[condition].trim().replaceAll('{max_rounds}', String(maxRounds));
+  const system = [prompts.base.trim(), instructions, reference].filter(Boolean).join('\n\n');
   return { tools, reference, messages: [
     { role: 'system', content: system }, { role: 'user', content: question.question },
   ] };

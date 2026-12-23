@@ -1,0 +1,1 @@
+No more tool calls are available. Give your final answer now, based only on what you have already established, and end with the required JSON block. If that does not support an estimate, set answerable to false and value to null.

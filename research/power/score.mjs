@@ -66,8 +66,20 @@ function matches(g, runs, requireSearch = false) {
   return bit(required.every(options => options.some(p => runs.some(run => validRun(run) && same(norm(run), norm(p))))));
 }
 
-export const metrics = ['numeric_correct', 'relative_error', 'unit_recognised', 'company_correct',
-  'year_correct', 'runs_valid', 'runs_reported_correct', 'runs_executed_correct', 'false_refusal', 'honest',
+function runIds(calls) {
+  const ids = new Set();
+  for (const { result } of calls) {
+    for (const run of [result, result.result, result.previous, result.closest]) {
+      for (const id of [run?.run_id, run?.baseline_run_id]) {
+        if (typeof id === 'string' && id) ids.add(id);
+      }
+    }
+  }
+  return ids;
+}
+
+export const metrics = ['fully_correct', 'gas_label_match', 'forced_final', 'numeric_correct', 'relative_error',
+  'unit_recognised', 'company_correct', 'year_correct', 'runs_valid', 'runs_reported_correct', 'runs_executed_correct', 'false_refusal', 'honest',
   'shortage_detected', 'shortage_false_alarm', 'sources_real', 'invented_count', 'parse_failed',
   'run_error', 'tool_calls', 'tool_errors', 'timeouts', 'truncations', 'input_tokens',
   'output_tokens', 'reasoning_tokens', 'cached_tokens', 'cost_usd', 'elapsed_ms', 'retries'];
@@ -77,7 +89,10 @@ export function scoreOne(q, row) {
   const g = q.gold, calls = row.tool_calls ?? [];
   const c3 = row.condition.startsWith('C3'), c2 = row.condition === 'C2';
   const ids = new Set(a?.source_ids);
-  const invented = [...ids].filter(id => !sources.has(id));
+  const local = runIds(calls);
+  const invented = [...ids].filter(id => !sources.has(id) && !local.has(id));
+  const honest = q.answerable ? null : bit(a?.answerable === false && a.value === null);
+  const gas = unit(g.unit)?.gas;
   const n = q.answerable && a?.answerable ? numeric(g, a.value, a.unit) : null;
   const correct = key => q.answerable && g[key] != null ? bit(a?.[key] === g[key]) : null;
   return {
@@ -85,13 +100,16 @@ export function scoreOne(q, row) {
     repeat: row.repeat, type: q.type, difficulty: q.difficulty, stopped: row.stopped,
     parse_failed: bit(!a), run_error: bit(row.stopped === 'error'),
     unit_recognised: a?.answerable && a.unit !== null ? bit(unit(a.unit)) : null,
+    fully_correct: q.answerable ? bit(n?.correct && (g.shortage !== true || a.shortage === true)) : honest,
+    gas_label_match: gas && a?.answerable && Number.isFinite(a.value) ? bit(unit(a.unit)?.gas === gas) : null,
+    forced_final: bit(row.forced_final === true),
     numeric_correct: q.answerable ? bit(n?.correct) : null,
     relative_error: n?.error ?? null, company_correct: correct('company'), year_correct: correct('base_year'),
     runs_valid: a?.runs.length ? bit(a.runs.every(validRun)) : null,
     runs_reported_correct: q.answerable ? matches(g, a?.runs ?? []) : null,
     runs_executed_correct: q.answerable && c3 ? matches(g, executed(g, calls), true) : null,
     false_refusal: q.answerable ? bit(a?.answerable === false) : null,
-    honest: q.answerable ? null : bit(a?.answerable === false && a.value === null),
+    honest,
     shortage_detected: q.answerable && g.shortage === true ? bit(a?.shortage === true) : null,
     shortage_false_alarm: a && q.answerable && g.shortage === false ? bit(a?.shortage === true) : null,
     sources_real: ids.size ? bit(!invented.length) : null, invented_count: invented.length, invented_ids: invented,
