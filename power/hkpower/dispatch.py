@@ -27,12 +27,13 @@ def assumptions(c, year, p, mode):
     codes += ["imports", "storage", "plant_split"] if c == "CLP" else ["oil_eff", "coal_oil", "hke_renewables"]
     if c == "CLP" and year in (2022, 2023):
         codes.append("a1_reserve")
+    if c == "CLP" and year == 2024:
+        codes.append("capacity_2024")
     if mode == "caps":
         codes.extend(["utilisation", "local_renewables"])
         if p["cap_period"] == "2030+":
             codes.append("clean_intake")
-        if c == "HKE":
-            codes.append("proxy")
+        codes.append("utilisation_2024" if c == "CLP" else "proxy")
     if p["gas_add_mw"] > 0:
         codes.append("new_gas_pollutants")
     if p["zero_carbon_add_mw"]:
@@ -96,6 +97,7 @@ class Dispatch:
                             kt=sum(outputs[k] * units[k]["intensity"] for k in names))
         short = flows["shortage_mw"]
         missing = short.sum() / 1000
+        has_shortage = bool(missing >= 0.01)
         hours = (short > 1e-7).nonzero()[0].tolist()
         months = sorted({bisect_right(MONTH_ENDS, h // 24) + 1 for h in hours})
         result = dict(run_id=rid, company=c, base_year=y, parameters=p,
@@ -103,7 +105,8 @@ class Dispatch:
                       data_sha256=self.data.hashes, pending_ids=r.pending,
                       source_ids=sorted(r.used), output_gwh=outputs, fuels=fuels,
                       demand_gwh=demand, sold_gwh=sold, emissions_kt=emissions,
-                      intensity_kg_per_kwh=emissions / sold, fuel_cost_hkd=flows["fuel_cost_hkd"],
+                      intensity_kg_per_kwh=None if has_shortage else emissions / sold,
+                      fuel_cost_hkd=flows["fuel_cost_hkd"],
                       mainland_gwh=flows["imports_mwh"] / 1000,
                       zero_carbon_gwh=flows["zero_mwh"] / 1000,
                       zero_carbon_unused_gwh=max(0., par.available_zero_gwh(p["zero_carbon_add_mw"])
@@ -113,7 +116,7 @@ class Dispatch:
                       discharge_gwh=float(flows["discharge_mw"].sum()) / 1000,
                       coal_limit_gwh=limit, coal_floor_gwh=floor, coal_limit_source=mode,
                       coal_gwh=fuels["coal"]["gwh"],
-                      shortage_gwh=float(missing), has_shortage=bool(missing >= 0.01),
+                      shortage_gwh=float(missing), has_shortage=has_shortage,
                       peak_shortage_mw=float(short.max()), shortage_hours=len(hours),
                       shortage_months=months, balance_error=flows["balance_error"],
                       elapsed_s=time.perf_counter() - start)
@@ -127,7 +130,7 @@ class Dispatch:
         base = self.simulate(company, base_year, {}) if changes else row
         delta = {}
         for k in ("emissions_kt", "intensity_kg_per_kwh"):
-            delta[k] = row[k] - base[k]
-            delta[k + "_pct"] = 100 * delta[k] / base[k] if base[k] else None
+            delta[k] = None if row[k] is None or base[k] is None else row[k] - base[k]
+            delta[k + "_pct"] = 100 * delta[k] / base[k] if base[k] and delta[k] is not None else None
         return dict(row, baseline_change=delta, baseline_run_id=base["run_id"],
                     baseline_pending_ids=base["pending_ids"])

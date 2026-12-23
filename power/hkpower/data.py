@@ -91,10 +91,10 @@ class Reader:
         self.data = data
         self.used = set()
 
-    def __call__(self, company, item, year=None, plant="ALL", period="", allow_na=False):
+    def __call__(self, company, item, year=None, plant="ALL", period=""):
         key = (company, plant, "" if year is None else str(year), period, item)
         r = self.data.rows.get(key)
-        if not r or (r["value"] is None and not allow_na):
+        if not r or r["value"] is None:
             raise Unavailable(f"Missing data for {key}")
         self.used.add(r["row_id"])
         return r["value"]

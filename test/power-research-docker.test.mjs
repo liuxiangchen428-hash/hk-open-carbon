@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { image, runPython, dockerEnvironment } from '../research/power/docker.mjs';
+import { environment, openJob } from '../research/power/suite.mjs';
 import { root } from '../research/common.mjs';
 
 function skip() {
@@ -26,7 +27,7 @@ assert os.getuid() != 0 and 'HKPOWER_FAKE_KEY' not in os.environ
 assert not Path(${JSON.stringify(root)}).exists()
 assert importlib.util.find_spec("hkpower") is None
 assert sorted(os.listdir('/data')) == ['load_profiles.csv','power_data.csv']
-assert len(Path('/data/power_data.csv').read_text().splitlines()) == 712
+assert len(Path('/data/power_data.csv').read_text().splitlines()) == 742
 try: Path('/data/probe').write_text('x')
 except OSError: pass
 else: raise AssertionError('writable')
@@ -48,6 +49,22 @@ print('isolated')`);
   assert.equal(out.error, null);
   assert.ok((await runPython('x'.repeat(65537))).error);
   assert.equal(running(), before);
+});
+
+test('C2-free alone checks the shared image and reads both updated CSVs', options, async () => {
+  const env = await environment(['C2-free']);
+  assert.equal(env.C2.id, image().id);
+  const job = await openJob('C2-free', {}, [], env);
+  try {
+    const result = await job.call('run_python', { code: `
+import csv
+with open('/data/power_data.csv') as f:
+    assert len(list(csv.DictReader(f))) == 741
+with open('/data/load_profiles.csv') as f:
+    print(len([float(row['CLP_2024']) for row in csv.DictReader(f)]))` });
+    assert.equal(result.error, null, result.stderr);
+    assert.equal(result.stdout.trim(), '8760');
+  } finally { await job.close(); }
 });
 
 const setup = `

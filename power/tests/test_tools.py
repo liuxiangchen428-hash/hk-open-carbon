@@ -14,9 +14,10 @@ def tools():
 
 
 def test_sources(tools):
-    row = tools.data.lookup("CLP", "ghg", plant="CPA", year=2024)
+    row = tools.data.lookup("CLP", "ghg", plant="CPA", year=2019)
     assert row["status"] == "not_available" and "value" not in row
-    assert 2025 in row["available_years"] and 2024 not in row["available_years"]
+    assert 2024 in row["available_years"] and 2019 not in row["available_years"]
+    assert tools.data.lookup("CLP", "sent_out", "CPA", 2025)["value"] == -12
     assert tools.data.lookup("CLP", "intensity_sent_out", "CPA", 2025)["status"] == "not_available"
     assert tools.data.lookup("HKE", "ghg_scope1")["status"] == "ambiguous"
     assert len(tools.data.lookup("HKE", "ghh")["suggestions"]) == 5
@@ -59,9 +60,10 @@ def test_options_and_years(tools):
             options(2023, args)
     assert limit(None, "CLP", 2021, options(2021, dict(coal_share_max_pct=20)), 100) == (20, "share")
     assert limit(None, "CLP", 2021, options(2021, dict(coal_limit_gwh=0)), 100) == (0, "direct")
-    for y in (2021, 2024):
+    for y in (2021, 2020):
         res = tools.call("run_dispatch", dict(company="CLP", base_year=y))
         assert res["status"] == "not_available"
+    assert res["available_years"] == [2021, 2022, 2023, 2024, 2025]
 
 
 def test_identity(tools):
@@ -119,6 +121,31 @@ def test_minimum(tools):
     assert tools.find_minimum("HKE", 2025, "zero_carbon_add_mw", "no_shortage")["minimum_mw"] == 0
     assert tools.find_minimum("HKE", 2025, "zero_carbon_add_mw",
                               {"intensity_max_kg_per_kwh": 10})["minimum_mw"] == 0
+
+
+def test_shortage_intensity_and_minimum(tools):
+    fixed = dict(company="HKE", base_year=2025, coal_retire_mw=1050)
+    row = tools.run_dispatch(**fixed)
+    assert row["has_shortage"] and row["intensity_kg_per_kwh"] is None
+    change = row["baseline_change"]
+    assert change["intensity_kg_per_kwh"] is change["intensity_kg_per_kwh_pct"] is None
+    assert isinstance(change["emissions_kt"], float)
+    result = tools.find_minimum(**fixed, vary="gas_add_mw", target={"intensity_max_kg_per_kwh": .45})
+    assert result["result"]["intensity_kg_per_kwh"] <= .45
+    assert result["previous"]["has_shortage"] and result["previous"]["intensity_kg_per_kwh"] is None
+
+
+def test_clp_2024_assumptions(tools):
+    for c, y, changes, capacity, utilisation_note in [
+        ("CLP", 2024, {}, True, True),
+        ("CLP", 2024, {"coal_mode": "actual"}, True, False),
+        ("CLP", 2025, {}, False, True),
+        ("CLP", 2025, {"coal_limit_gwh": 1000}, False, False),
+        ("HKE", 2024, {}, False, False),
+    ]:
+        codes = tools.run_dispatch(c, y, **changes)["assumptions"]
+        assert ("capacity_2024" in codes) == capacity
+        assert ("utilisation_2024" in codes) == utilisation_note
 
 
 def test_scenario_precedence_and_caps():

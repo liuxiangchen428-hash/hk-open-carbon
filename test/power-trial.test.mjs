@@ -43,7 +43,7 @@ test('all power prompts render the configured rounds, solver versions and CLP ca
     const system = power.prepare(c, q, 17).messages[0].content;
     assert.ok(!system.includes('{max_rounds}'));
     if (c === 'C1') assert.match(system, /load_profiles.csv is not included/);
-    if (c === 'C2' || c.startsWith('C3')) {
+    if (c === 'C2' || c === 'C2-free' || c.startsWith('C3')) {
       assert.match(system, /at most 17 rounds/);
       assert.match(power.prepare(c, q).messages[0].content, /at most 10 rounds/);
     }
@@ -106,7 +106,7 @@ test('402 and budget stops preserve the last tool checkpoint for one final reque
   assert.deepEqual(meta.changed_files, []);
   for (const name of ['details', 'summary', 'by_type_difficulty', 'resources']) {
     const header = readFileSync(join(out, name + '.csv'), 'utf8').split('\n')[0];
-    for (const key of ['fully_correct', 'gas_label_match', 'forced_final']) assert.ok(header.includes(key), name);
+    for (const key of ['fully_correct', 'strict_correct', 'gas_label_match', 'forced_final']) assert.ok(header.includes(key), name);
   }
 });
 
@@ -176,7 +176,7 @@ test('primary accuracy separates shortages, honesty, gas labels and forced repli
   }
   const alarm = score({ shortage: true });
   assert.equal(alarm.shortage_false_alarm, 1);
-  assert.equal(alarm.fully_correct, 1);
+  assert.equal(alarm.fully_correct, 0);
   assert.equal(alarm.forced_final, 0);
   assert.equal(score({}, {}, { forced_final: true }).forced_final, 1);
   assert.equal(score({ value: 0 }).fully_correct, 0);
@@ -193,6 +193,44 @@ test('primary accuracy separates shortages, honesty, gas labels and forced repli
   const failed = score({}, {}, { parse_ok: false });
   assert.equal(failed.gas_label_match, null);
   assert.equal(failed.fully_correct, 0);
+});
+
+test('full and strict accuracy apply the gold scope, shortage and scenario rules', () => {
+  const check = (row, fully, strict) => assert.deepEqual([row.fully_correct, row.strict_correct], [fully, strict]);
+  check(score({}), 1, 1);
+  for (const patch of [{ company: 'HKE' }, { company: null }, { base_year: 2024 },
+    { base_year: null }, { shortage: true }, { value: 0 }]) check(score(patch), 0, 0);
+  check(score({ shortage: null }), 1, 1);
+  check(score({ runs: [{ demand_change_pct: 4 }] }), 1, 0);
+  check(score({}, {}, { parse_ok: false }), 0, 0);
+  check(score({ shortage: true }, { shortage: true }), 1, 1);
+  check(score({ shortage: false }, { shortage: true }), 0, 0);
+  check(score({ shortage: true }, { shortage: null }), 1, 1);
+  check(score({ runs: [] }, { company: null, base_year: null, runs: [] }), 1, 1);
+  check(score({ runs: [] }, {}, { condition: 'C2-free' }), 1, null);
+  check(power.scoreOne({ ...q, answerable: false, gold: { ...q.gold, unit: null, runs: [] } },
+    { condition: 'C0', parse_ok: true, answer: { ...answer, answerable: false, value: null } }), 1, 1);
+});
+
+test('C2-free records Python calls but excludes scenario scoring and strict accuracy', async t => {
+  const out = temporary(t);
+  const reply = content.replace(JSON.stringify(answer), JSON.stringify({ ...answer, runs: [] }));
+  const adapter = fake([tool, { content: reply }]);
+  const opts = { ...source, suite: 'power', out, groups: ['C2-free'], models: { m: config },
+    adapterFor: () => adapter, commit: 'fixture', repeats: 1 };
+  assert.equal((await batch(opts, runtime)).completed, 1);
+  const row = json(join(out, 'runs.jsonl'));
+  assert.equal(row.condition, 'C2-free');
+  assert.equal(row.tool_calls[0].name, 'run_python');
+  assert.equal(row.tool_calls[0].result.stdout, '1');
+  assert.equal(row.stopped, 'final');
+  const s = power.scoreOne(q, row);
+  assert.equal(s.tool_calls, 1);
+  assert.deepEqual([s.tool_errors, s.timeouts, s.truncations], [0, 0, 0]);
+  assert.deepEqual([s.fully_correct, s.runs_reported_correct, s.strict_correct], [1, null, null]);
+  const failed = power.scoreOne(q, { ...row, tool_calls: [{ result: { error: 'timeout', timed_out: true, truncated: true } }] });
+  assert.deepEqual([failed.tool_errors, failed.timeouts, failed.truncations], [1, 1, 1]);
+  assert.equal(scoreFiles({ questions, suite: 'power', runs: out, out }, opts.commit).scored, 1);
 });
 
 test('source IDs belong to this record only, including nested and baseline runs', () => {

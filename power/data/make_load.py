@@ -1,14 +1,15 @@
 """生成假定的逐小时负荷曲线（兆瓦）。真实逐小时数据没有公开。
 形状 = 季节（中电各季售电量，港灯套用）× [1 + 0.75×(日内形状 − 平均) + 周末修正] × [1 + b×冷热天波动]
-b 由"全年最高值 = 公布的最高需求"求出；各季电量比例和全年总电量严格满足。2024 年按 8,760 小时处理。"""
+b 由"全年最高值 = 公布的最高需求"求出；各季电量比例和全年总电量严格满足。2024 年按 8,760 小时处理。
+中电全年总电量 = 五座电厂公布的输出电量 + 内地输入。在 power/data 目录运行，会重写 load_profiles.csv。"""
 import csv,sys
 import numpy as np
 D={}
 for r in csv.DictReader(open('power_data.csv',encoding='utf8')):
     D[(r['company'],r['plant'],r['year'],r['period'],r['item'])]=float(r['value']) if r['value'] else None
 def g(c,p,y,i,per=''): return D[(c,p,str(y),per,i)]
-# 各季售电量来自平台仓库，可用第一个参数指定路径
-QF=sys.argv[1] if len(sys.argv)>1 and sys.argv[1].endswith('.csv') else '../hk-open-carbon/data/benchmarks/clp-sales-by-segment.csv'
+from pathlib import Path
+QF=next(p for p in (Path('../../data/benchmarks/clp-sales-by-segment.csv'),Path('../hk-open-carbon/data/benchmarks/clp-sales-by-segment.csv'),Path('clp-sales-by-segment.csv')) if p.exists())   # 平台已有的中电各季售电量
 Q={}
 for r in csv.DictReader(open(QF,encoding='utf8')):
     if r['segment']=='local_total': y,q=r['quarter'].split('-Q'); Q.setdefault(int(y),[0]*4)[int(q)-1]=float(r['sales_gwh'])
@@ -29,14 +30,9 @@ def shape(year,total,peak,amp=.75,p1=9.3,p2=23.7):
         m=(lo+hi)/2
         lo,hi=(m,hi) if b(m).max()<peak else (lo,m)
     return b(lo),lo
-def clp_fossil(y):
-    t=0
-    for p in ('BPC','BPD','CPA','CPB','PB'):
-        a,i=g('CLP',p,y,'ghg'),g('CLP',p,y,'intensity_sent_out')
-        if i: t+=a/i
-    return t
+def clp_fossil(y): return sum(g('CLP',p,y,'sent_out') for p in ('BPC','BPD','CPA','CPB','PB'))   # 公布的各厂输出电量
 def total(c,y): return clp_fossil(y)+g('HK','ALL',y,'import_mainland')/3.6 if c=='CLP' else g('HKE','ALL',y,'sent_out')
-YEARS={'CLP':(2021,2022,2023,2025),'HKE':(2022,2023,2024,2025)}
+YEARS={'CLP':(2021,2022,2023,2024,2025),'HKE':(2022,2023,2024,2025)}
 if __name__=='__main__':
     cols={}
     for c,ys in YEARS.items():

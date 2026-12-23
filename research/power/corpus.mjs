@@ -5,7 +5,7 @@ import { parseCsv } from '../../scripts/lib/validate.mjs';
 export const rows = parseCsv(readFileSync(new URL('../../power/data/power_data.csv', import.meta.url), 'utf8'));
 export const conventions = readFileSync(new URL('./conventions.md', import.meta.url), 'utf8');
 
-export function corpus() {
+export function corpus({ includeConventions = true } = {}) {
   const groups = new Map(), glossary = new Map(), sources = new Map();
   for (const r of rows) {
     const key = [r.company, r.plant, r.item, r.unit, r.block].join('|');
@@ -15,8 +15,9 @@ export function corpus() {
     glossary.get(r.item).add(r.item_en);
     sources.set(r.block, [r.block, r.source_title, r.page, r.url].join('|'));
   }
-  return ['# Data: company|plant|item|unit|source|year or period:value',
+  const material = ['# Data: company|plant|item|unit|source|year or period:value',
     ...Array.from(groups, ([k, values]) => k + '|' + values.join(' ')),
     '', '# Plants', plants, '', '# Items', ...Array.from(glossary, ([k, meanings]) => k + ' = ' + [...meanings].join(' / ')),
-    '', '# Sources: block|document|page|URL', ...sources.values(), '', conventions].join('\n');
+    '', '# Sources: block|document|page|URL', ...sources.values()].join('\n');
+  return includeConventions ? material + '\n\n' + conventions : material;
 }

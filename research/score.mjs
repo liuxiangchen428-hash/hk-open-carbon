@@ -173,7 +173,7 @@ export function scoreFiles({ runs, questions, out, suite = 'household' }, commit
   const keys = ['model', 'condition'];
   const summary = summarize(rows, keys, selected);
   const resources = summary.map((row) => Object.fromEntries(Object.entries(row)
-    .filter(([k]) => keys.includes(k) || (isPower && /^(fully_correct|gas_label_match|forced_final)_/.test(k))
+    .filter(([k]) => keys.includes(k) || (isPower && /^(fully_correct|strict_correct|gas_label_match|forced_final)_/.test(k))
       || /^(n$|input_tokens|output_tokens|reasoning_tokens|cached_tokens|cost_usd|elapsed_ms|retries)/.test(k))));
   const files = { details: rows, summary, by_type_difficulty: summarize(rows, [...keys, 'type', 'difficulty'], selected), resources };
   for (const [key, table] of Object.entries(files)) atomic(join(out, key + '.csv'), csv(table));
