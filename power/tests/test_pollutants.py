@@ -13,7 +13,7 @@ class ComparisonTests(unittest.TestCase):
             warnings.simplefilter("error", UserWarning)
             data = Data()
         self.assertEqual(data.pending, [])
-        self.assertEqual(set(data.hashes), {"power_data.csv", "load_profiles.csv", "make_load.py"})
+        self.assertEqual(set(data.hashes), {"power_data.csv", "load_profiles.csv", "load_shape_2012.csv", "make_load.py"})
         r = Reader(data)
         pollution(r, "HKE", "2024-2025", "so2")
         self.assertIn("G12-001", r.used)

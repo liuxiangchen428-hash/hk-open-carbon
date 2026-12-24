@@ -7,7 +7,9 @@ def assume(code, value, zh, en):
     return value
 
 
-assume("profile", "load_profiles.csv", "全年逐時負荷採用合成曲線", "Use synthetic hourly demand.")
+assume("profile", "load_profiles.csv",
+       "逐時負荷是重建的，不是實測。日內形狀及各月最高負荷的比例取自兩家公司公布的 2012 年數字，再按各基準年公布的最高負荷及電量縮放。未到當月最高的日子低多少屬假定，缺電量及用不完的零碳電量對此敏感，只宜當作約數。",
+       "Hourly demand is reconstructed, not metered. The daily shape and the ratios between monthly maxima come from published 2012 figures for each utility, scaled to each base year's published peak and energy. How far other days fall below the monthly maximum is assumed. Shortage and unused zero-carbon energy are sensitive to this and are only approximate.")
 COAL = assume("coal", "other_bituminous_coal", "煤按其他煙煤", "Use other bituminous coal.")
 OIL = assume("oil", "gas_diesel_oil", "油按柴油", "Use gas/diesel oil.")
 assume("heat", "NCV × (1 − gap/100)", "按表中差距折算至高位熱值", "Use tabulated NCV/GCV gaps.")

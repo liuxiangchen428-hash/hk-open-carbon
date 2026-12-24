@@ -6,7 +6,7 @@ These conventions define the scenario model. Results are estimates, not forecast
 
 - CLP and HK Electric (HKE) are modelled separately. Each is a single bus, dispatched hourly over 8,760 hours at least total cost. There are no reserves, start-up costs, minimum outputs, network limits or interconnection.
 - Base years: CLP 2021 to 2025. HKE 2022 to 2025.
-- Hourly demand in MW is in load_profiles.csv, columns such as CLP_2025. It covers all electricity to be served, including imports. The hourly shape is synthetic. A demand change scales every hour equally.
+- Hourly demand in MW is in load_profiles.csv, columns such as CLP_2025. It covers all electricity to be served, including imports. The hourly shape is reconstructed, not metered. The daily shape and the ratios between monthly maxima come from published 2012 figures for each utility, scaled to each base year's published peak and energy. How far other days fall below the monthly maximum is assumed. Shortage and unused zero-carbon energy are sensitive to this and are only approximate. A demand change scales every hour equally.
 - "Mean" below is the average of the 2022 and 2023 values, for every base year.
 - Efficiency, availability, plan_gas_share and the calorific value gaps are given in percent in the data table. Divide by 100 where a formula needs a fraction. The formula for CO2 factors already does this.
 

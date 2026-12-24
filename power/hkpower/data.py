@@ -7,7 +7,7 @@ import warnings
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "data"
-FILES = ("power_data.csv", "load_profiles.csv", "make_load.py")
+FILES = ("power_data.csv", "load_profiles.csv", "load_shape_2012.csv", "make_load.py")
 HOURS = 365 * 24
 
 
