@@ -1,0 +1,73 @@
+company,kind,index,value,unit,label,source_title,pdf_page,url
+CLP,month,1,4433,MW,2012-01 local maximum demand,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,1,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,month,2,4617,MW,2012-02 local maximum demand,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,1,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,month,3,4835,MW,2012-03 local maximum demand,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,1,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,month,4,5641,MW,2012-04 local maximum demand,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,1,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,month,5,6214,MW,2012-05 local maximum demand,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,1,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,month,6,6472,MW,2012-06 local maximum demand,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,1,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,month,7,6598,MW,2012-07 local maximum demand,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,1,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,month,8,6769,MW,2012-08 local maximum demand,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,1,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,month,9,6441,MW,2012-09 local maximum demand,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,1,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,month,10,5476,MW,2012-10 local maximum demand,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,1,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,month,11,5116,MW,2012-11 local maximum demand,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,1,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,month,12,4635,MW,2012-12 local maximum demand,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,1,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,hour,1,5270,MW,01:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,hour,2,4774,MW,02:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,hour,3,4419,MW,03:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,hour,4,4220,MW,04:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,hour,5,4106,MW,05:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,hour,6,4157,MW,06:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,hour,7,4498,MW,07:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,hour,8,5061,MW,08:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,hour,9,5701,MW,09:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,hour,10,6188,MW,10:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,hour,11,6422,MW,11:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,hour,12,6558,MW,12:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,hour,13,6549,MW,13:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,hour,14,6507,MW,14:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,hour,15,6459,MW,15:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,hour,16,6460,MW,16:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,hour,17,6459,MW,17:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,hour,18,6451,MW,18:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,hour,19,6608,MW,19:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,hour,20,6769,MW,20:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,hour,21,6746,MW,21:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,hour,22,6655,MW,22:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,hour,23,6513,MW,23:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+CLP,hour,24,6055,MW,24:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,month,1,1647,MW,2012-01 local maximum demand,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,1,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,month,2,1740,MW,2012-02 local maximum demand,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,1,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,month,3,1836,MW,2012-03 local maximum demand,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,1,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,month,4,2157,MW,2012-04 local maximum demand,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,1,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,month,5,2324,MW,2012-05 local maximum demand,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,1,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,month,6,2383,MW,2012-06 local maximum demand,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,1,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,month,7,2432,MW,2012-07 local maximum demand,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,1,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,month,8,2494,MW,2012-08 local maximum demand,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,1,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,month,9,2396,MW,2012-09 local maximum demand,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,1,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,month,10,2045,MW,2012-10 local maximum demand,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,1,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,month,11,1933,MW,2012-11 local maximum demand,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,1,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,month,12,1706,MW,2012-12 local maximum demand,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,1,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,hour,1,1404,MW,01:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,hour,2,1289,MW,02:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,hour,3,1231,MW,03:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,hour,4,1201,MW,04:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,hour,5,1182,MW,05:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,hour,6,1223,MW,06:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,hour,7,1454,MW,07:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,hour,8,1834,MW,08:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,hour,9,2159,MW,09:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,hour,10,2303,MW,10:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,hour,11,2375,MW,11:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,hour,12,2419,MW,12:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,hour,13,2448,MW,13:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,hour,14,2494,MW,14:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,hour,15,2461,MW,15:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,hour,16,2405,MW,16:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,hour,17,2396,MW,17:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,hour,18,2347,MW,18:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,hour,19,2275,MW,19:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,hour,20,2167,MW,20:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,hour,21,2027,MW,21:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,hour,22,1919,MW,22:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,hour,23,1785,MW,23:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
+HKE,hour,24,1617,MW,24:00 local peak day load,政府新闻公报 2013-12-11，立法会七题（用电需求与电网）附件 2,2,https://gia.info.gov.hk/general/201312/11/P201312110295_0295_121804.pdf
