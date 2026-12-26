@@ -151,7 +151,7 @@ export async function batch({ questions, questions_sha256, models, groups, repea
   };
   let environment = existing?.environment;
   if (isPower && !dry) {
-    try { environment = await runtimePower.environment(groups); }
+    try { environment = await runtimePower.environment(groups, selected); }
     catch (e) {
       if (e instanceof InfrastructureError) stopInfrastructure(e);
       throw e;

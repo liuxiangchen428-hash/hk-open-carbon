@@ -7,11 +7,12 @@ import { isMain, root, sha } from '../common.mjs';
 
 const cache = join(root, '.cache');
 const read = path => readFileSync(join(root, path));
-function inputs() {
+function inputs(dataset = 'full') {
+  if (!['full', 'holdout'].includes(dataset)) throw new Error('Unknown power dataset');
   return {
     Dockerfile: read('research/power/docker/Dockerfile'),
     'requirements.txt': read('power/requirements.txt').toString().replace(/^pytest[^\n]*\n?/gm, ''),
-    'power_data.csv': read('power/data/power_data.csv'),
+    'power_data.csv': read(dataset === 'holdout' ? 'power/data/power_data_holdout.csv' : 'power/data/power_data.csv'),
     'load_profiles.csv': read('power/data/load_profiles.csv'),
   };
 }
@@ -25,18 +26,18 @@ function checkDaemon() {
   catch { throw new InfrastructureError('Docker unavailable. Install or start Docker with Linux containers.'); }
 }
 
-function build() {
+function build(dataset) {
   mkdirSync(cache, { recursive: true });
   const dir = mkdtempSync(join(cache, 'power-build-'));
   try {
-    const files = inputs();
+    const files = inputs(dataset);
     for (const [name, value] of Object.entries(files)) writeFileSync(join(dir, name), value);
     execFileSync('docker', ['build', '-t', tag(files), dir], { stdio: 'inherit' });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-export function image() {
-  const name = tag(inputs());
+export function image(dataset = 'full') {
+  const name = tag(inputs(dataset));
   try {
     const id = docker('image', 'inspect', '--format', '{{.Id}}', name);
     if (/^sha256:[a-f0-9]{64}$/.test(id)) return { tag: name, id };
@@ -81,8 +82,8 @@ export function checkExit(status, timedOut, probe = checkDaemon) {
   if (status == null) throw new InfrastructureError('Docker process failed. Check the Docker CLI.');
 }
 
-export async function runPython(code, options, expectedId) {
-  try { return await execute(code, options, expectedId); }
+export async function runPython(code, options, expectedId, dataset = 'full') {
+  try { return await execute(code, options, expectedId, dataset); }
   catch (e) {
     if (e instanceof InfrastructureError) throw e;
     checkDaemon();
@@ -90,7 +91,7 @@ export async function runPython(code, options, expectedId) {
   }
 }
 
-async function execute(code, { timeout_ms = 120000, output_limit = 8192 } = {}, expectedId) {
+async function execute(code, { timeout_ms = 120000, output_limit = 8192 } = {}, expectedId, dataset) {
   const result = { stdout: '', stderr: '', error: null, timed_out: false, truncated: false };
   if (typeof code !== 'string' || code.includes('\0') || Buffer.byteLength(code) > 65536) {
     return { ...result, error: 'Expected Python source of at most 64 KiB without NUL.' };
@@ -98,7 +99,7 @@ async function execute(code, { timeout_ms = 120000, output_limit = 8192 } = {}, 
   if (![timeout_ms, output_limit].every(n => Number.isSafeInteger(n) && n > 0 && n <= 2147483647)) {
     throw new Error('Invalid sandbox limits');
   }
-  const { id } = image();
+  const { id } = image(dataset);
   if (expectedId && id !== expectedId) throw new InfrastructureError('C2 image changed. Restore the original image or start a new directory.');
   const name = 'hkpower-c2-' + randomUUID();
   // An empty CLI config prevents implicit proxy variables from the host Docker config.
@@ -144,16 +145,19 @@ async function execute(code, { timeout_ms = 120000, output_limit = 8192 } = {}, 
   }
 }
 
-export async function dockerEnvironment() {
-  const info = image();
+export async function dockerEnvironment(dataset = 'full') {
+  const info = image(dataset);
   const r = await runPython('import subprocess,sys; subprocess.run([sys.executable,"-m","pip","freeze"],check=True)',
-    { output_limit: 1024 * 1024 }, info.id);
+    { output_limit: 1024 * 1024 }, info.id, dataset);
   if (r.error || r.truncated || !r.stdout.includes('pypsa==')) throw new InfrastructureError('C2 pip freeze failed. Check the Docker image.');
   return { ...info, pip_freeze: r.stdout.trim() };
 }
 
 if (isMain(import.meta.url)) {
-  if (process.argv[2] === 'build') build();
-  else if (process.argv[2] !== 'check') throw new Error('Use build or check');
-  console.log(await dockerEnvironment());
+  const command = process.argv[2];
+  if (!['build', 'check'].includes(command)) throw new Error('Use build or check');
+  for (const dataset of ['full', 'holdout']) {
+    if (command === 'build') build(dataset);
+    console.log(dataset, await dockerEnvironment(dataset));
+  }
 }

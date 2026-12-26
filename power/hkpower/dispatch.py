@@ -21,7 +21,7 @@ def scenario_id(c, year, p, hashes):
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
-def assumptions(c, year, p, mode):
+def assumptions(c, year, p, mode, dataset):
     codes = ["profile", "coal", "oil", "heat", "season", "prices", "single_bus", "shortage", "spill",
              "co2_only"]
     codes += ["imports", "storage", "plant_split"] if c == "CLP" else ["oil_eff", "coal_oil", "hke_renewables"]
@@ -33,7 +33,10 @@ def assumptions(c, year, p, mode):
         codes.extend(["utilisation", "local_renewables"])
         if p["cap_period"] == "2030+":
             codes.append("clean_intake")
-        codes.append("utilisation_2024" if c == "CLP" else "proxy")
+        if c == "HKE":
+            codes.append("proxy")
+        elif dataset == "full":
+            codes.append("utilisation_2024")
     if p["gas_add_mw"] > 0:
         codes.append("new_gas_pollutants")
     if p["zero_carbon_add_mw"]:
@@ -94,14 +97,15 @@ class Dispatch:
         for f in FUELS:
             names = [k for k, u in units.items() if u["fuel"] == f]
             fuels[f] = dict(gwh=sum(outputs[k] for k in names),
-                            kt=sum(outputs[k] * units[k]["intensity"] for k in names))
+                            kt=sum(outputs[k] * units[k]["intensity"] for k in names),
+                            fuel_tj=sum(outputs[k] * 3.6 / units[k]["efficiency"] for k in names))
         short = flows["shortage_mw"]
         missing = short.sum() / 1000
         has_shortage = bool(missing >= 0.01)
         hours = (short > 1e-7).nonzero()[0].tolist()
         months = sorted({bisect_right(MONTH_ENDS, h // 24) + 1 for h in hours})
         result = dict(run_id=rid, company=c, base_year=y, parameters=p,
-                      is_estimate=True, assumptions=assumptions(c, y, p, mode),
+                      is_estimate=True, assumptions=assumptions(c, y, p, mode, self.data.dataset),
                       data_sha256=self.data.hashes, pending_ids=r.pending,
                       source_ids=sorted(r.used), output_gwh=outputs, fuels=fuels,
                       demand_gwh=demand, sold_gwh=sold, emissions_kt=emissions,

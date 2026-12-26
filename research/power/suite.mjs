@@ -4,21 +4,26 @@ import { execFileSync } from 'node:child_process';
 import { createBridge, python } from '../../agent/power-tools/bridge.mjs';
 import { schemas } from '../../agent/power-tools/schemas.mjs';
 import { sha } from '../common.mjs';
-import { corpus } from './corpus.mjs';
+import { corpus, datasetOf } from './corpus.mjs';
 import { dockerEnvironment, runPython } from './docker.mjs';
 export { parseAnswer, parseQuestions } from './answer.mjs';
 export { scoreOne, metrics } from './score.mjs';
 
 export const conditions = ['C0', 'C1', 'C2', 'C3', 'C3-no-check', 'C3-no-minimum', 'C2-free'];
-const prompts = Object.fromEntries(['base', 'final', 'scenarios', 'scenarios-free', ...conditions].map(k =>
+const prompts = Object.fromEntries(['base', 'final', 'scenarios', 'scenarios-free', 'holdout', ...conditions].map(k =>
   [k, readFileSync(new URL('../prompts/power/' + k + '.md', import.meta.url), 'utf8')]));
 export const finalPrompt = prompts.final.trim();
-const material = corpus();
-const freeMaterial = corpus({ includeConventions: false });
+const material = { full: corpus(), holdout: corpus({ dataset: 'holdout' }) };
+const freeMaterial = {
+  full: corpus({ includeConventions: false }),
+  holdout: corpus({ dataset: 'holdout', includeConventions: false }),
+};
 const usesPython = condition => condition === 'C2' || condition === 'C2-free';
 export const promptHashes = Object.fromEntries(Object.entries(prompts).map(([k, s]) => [k + '.md', sha(s)]));
-promptHashes.corpus = sha(material);
-promptHashes['corpus-free'] = sha(freeMaterial);
+promptHashes.corpus = sha(material.full);
+promptHashes['corpus-free'] = sha(freeMaterial.full);
+promptHashes['corpus-holdout'] = sha(material.holdout);
+promptHashes['corpus-free-holdout'] = sha(freeMaterial.holdout);
 const pythonTool = {
   name: 'run_python',
   description: 'Run Python with PyPSA and HiGHS. Each call is fresh, with no saved variables or files. Read CSVs in /data. No network. Disable solver logs as they count toward the output limit.',
@@ -27,21 +32,23 @@ const pythonTool = {
 
 export function prepare(condition, question, maxRounds = 10) {
   if (!conditions.includes(condition)) throw new Error('Unknown power condition');
+  const dataset = datasetOf(question);
   const free = condition === 'C2-free';
-  const reference = free ? freeMaterial : ['C1', 'C2'].includes(condition) ? material : '';
+  const reference = free ? freeMaterial[dataset] : ['C1', 'C2'].includes(condition) ? material[dataset] : '';
   const scenarios = free ? prompts['scenarios-free'] : prompts.scenarios;
   const base = prompts.base.trim().replace('{scenarios}', scenarios.trim());
   const omit = { 'C3-no-check': 'check_run', 'C3-no-minimum': 'find_minimum' };
   const tools = condition.startsWith('C3') ? schemas.filter(s => s.name !== omit[condition])
     : usesPython(condition) ? [pythonTool] : [];
   const instructions = prompts[condition].trim().replaceAll('{max_rounds}', String(maxRounds));
-  const system = [base, instructions, reference].filter(Boolean).join('\n\n');
+  const notice = dataset === 'holdout' ? prompts.holdout.trim() : '';
+  const system = [base, notice, instructions, reference].filter(Boolean).join('\n\n');
   return { tools, reference, messages: [
     { role: 'system', content: system }, { role: 'user', content: question.question },
   ] };
 }
 
-export async function environment(groups) {
+export async function environment(groups, questions = []) {
   const env = {};
   if (groups.some(g => g.startsWith('C3'))) {
     const run = (...args) => {
@@ -51,7 +58,10 @@ export async function environment(groups) {
     env.C3 = { python: run('--version'), pip_freeze: run('-m', 'pip', 'freeze') };
     if (!env.C3.pip_freeze.includes('pypsa==')) throw new InfrastructureError('Install power/requirements.txt in power/.venv.');
   }
-  if (groups.some(usesPython)) env.C2 = await dockerEnvironment();
+  if (groups.some(usesPython)) {
+    env.C2 = await dockerEnvironment();
+    if (questions.some(q => datasetOf(q) === 'holdout')) env['C2-holdout'] = await dockerEnvironment('holdout');
+  }
   return env;
 }
 
@@ -72,11 +82,13 @@ function ids(r) {
   return [r.status, r.run_id, r.result?.run_id, r.previous?.run_id, r.closest?.run_id];
 }
 
-export async function openJob(condition, config, history, env) {
+export async function openJob(condition, config, history, env, question = {}) {
+  const dataset = datasetOf(question);
   if (!condition.startsWith('C3')) {
-    return { call: (_, args) => runPython(args?.code, config.sandbox, env?.C2?.id), close() {} };
+    const image = dataset === 'holdout' ? env?.['C2-holdout'] : env?.C2;
+    return { call: (_, args) => runPython(args?.code, config.sandbox, image?.id, dataset), close() {} };
   }
-  const bridge = createBridge({ timeoutMs: config.tool_timeout_ms ?? 240000, onDiagnostic() {} });
+  const bridge = createBridge({ dataset, timeoutMs: config.tool_timeout_ms ?? 240000, onDiagnostic() {} });
   try {
     for (const { name, args, result } of history) {
       // An unmet minimum can still cache a closest run.

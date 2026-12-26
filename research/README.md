@@ -24,11 +24,13 @@ Installation needs network access. The research install downloads the [CPython W
 
 執行及評分均加 `--suite power`。預設的 `household` 仍採用下文家庭問答格式及 WASI。兩套實驗請分開輸出。先用 `--concurrency 1`，每個 C3 作業約用 0.6 GB，每個 C2 容器最多 2 GiB。
 
-Power C0 receives only the question. C1 and C2 receive the same full corpus without retrieval. C2 and C2-free can read hourly profiles and use PyPSA directly in the same isolated Docker image. C3 uses all five power tools. C3-no-check and C3-no-minimum omit check_run and find_minimum respectively.
+Power C0 receives no reference data. C1 and C2 receive the same corpus for the question without retrieval. C2 and C2-free can read hourly profiles and use PyPSA directly in the same isolated Docker image for that dataset. C3 uses all five power tools. C3-no-check and C3-no-minimum omit check_run and find_minimum respectively.
+
+G 類真實對照題要求估算中電、港燈 2024 或 2025 年已公布的結果。七個實驗條件均收到相同的估算說明，提示、資料表及工具均隱藏這兩年的發電量、燃料用量、費用和排放等公布結果。A–F 類仍使用完整資料，即使同一批也逐題選擇資料版本。
 
 預設仍為 `C0,C1,C2,C3`。另選 `--conditions C2-free` 時，模型取得與 C2 相同的資料表、電廠、項目和來源，以及同一個 Python 工具和兩份 CSV。提示不提供建模約定及情景參數名稱，模型自行選擇方法並在 `assumptions` 說明，`runs` 留空。工具次數、錯誤、逾時及截斷按 C2 的規則統計。`C3-no-check` 保留供測試，正式實驗不選。
 
-**合併後請重新執行 `node research/power/docker.mjs build`。** 資料更新會改變映像標籤。兩組 Python 實驗都需要新映像。舊試跑 `dev-deepseek-1` 和 `dev-flash-20` 的資料表與新版不同，新版會拒絕重評。請保留原始紀錄。
+**合併後請重新執行 `node research/power/docker.mjs build`。** 此命令分別建立 `full` 和 `holdout` 兩個映像，`check` 逐一檢查。兩者的 `/data/power_data.csv` 分別為 741 行的完整表和 626 行的刪節表。C2 或 C2-free 選到 G 類題時，執行前會額外檢查並記錄 `C2-holdout`。舊試跑 `dev-deepseek-1` 和 `dev-flash-20` 的資料表與新版不同，新版會拒絕重評。請保留原始紀錄。
 
 ### Windows
 
@@ -58,7 +60,8 @@ node research/score.mjs --suite power --questions PATH_TO_ORIGINAL_JSONL --runs 
 - **題目保密時，請將 `--out` 指向倉庫以外的目錄。** `runs.jsonl` 和 `pending/` 均含題目全文。
 - 發電組預設可用 10 輪工具，每輪可呼叫多次。用完最後一輪仍有呼叫時，程式先執行工具並保存檢查點，再帶原工具定義和 `final.md` 請求一次作答。這次仍受費用上限約束。若模型再要求工具，保留文字評分，記為 `max_rounds`，不再執行工具。遇到環境故障可從檢查點重試，對話中只保留一次作答提示。家庭組沒有這個額外回合。
 - 兩套實驗均可在 `usd_per_million` 加非負的 `cached_input`。每次回覆的美元費用為 `((輸入 − 快取) × input + 快取 × cached_input + 輸出 × output) / 1000000`。快取數缺失按 0 計，最多計至該次輸入數。未設定快取價時按一般輸入價計，設定檔紀錄省略此欄。`upper_usd` 不計快取折扣，發電組按 `max_rounds + 1` 次、家庭組按 `max_rounds` 次估算。
-- Power JSONL uses the fixture shape, types A–F, difficulty 1–3 and zh-Hant, zh-Hans or en. Gold runs are required scenarios with alternative settings inside each group. For inverse searches supply vary and target separately from fixed conditions. Reported runs are a flat array. The base prompt lists fields and units.
+- Power JSONL uses the fixture shape, types A–G, difficulty 1–3 and zh-Hant, zh-Hans or en. Gold runs are required scenarios with alternative settings inside each group. For inverse searches supply vary and target separately from fixed conditions. Reported runs are a flat array. The base prompt lists fields and units.
+- Type G hides published 2024–2025 results from all seven conditions and scores estimates against the published values using `tolerance_rel`, including for C2-free. Set `gold.runs` to `[]` and `gold.base_year` to `null` so an extrapolation from an earlier year is eligible. Types A–F keep the full dataset.
 - Scoring converts compatible units, applies the larger absolute or relative allowance and compares reported scenarios separately from successful C3 calls. Source checks accept CSV block and row IDs plus this record’s own tool result IDs, including baseline, result, previous and closest runs. Tool errors count explicit errors. Results use the same four CSVs as household.
 - Each C3 job owns a bridge. Successful simulations are replayed and their identifiers checked on resume. Raw results remain under tool_calls. Only compact results enter messages. Changing the suite, prompts, C2 tag, image ID, Python version or installed packages requires a new output directory.
 
@@ -69,7 +72,7 @@ node research/score.mjs --suite power --questions PATH_TO_ORIGINAL_JSONL --runs 
 - 四份 CSV 均包含下列指標。主指標 `fully_correct` 要求數值正確，且標準答案指定的公司、基準年均相符。標準答案有缺電時須報缺電，無缺電時可填 false 或 null，標準答案為 null 時不檢查缺電。無資料題沿用 `honest`，解析失敗計 0。
 - 補充指標 `strict_correct` 在完全答對的基礎上，還要求 `runs_reported_correct` 不為 0。沒有指定情景時沿用主指標。C2-free 的情景參數未受約束，`runs_reported_correct` 和 `strict_correct` 均留空。
 - `gas_label_match` 只在標準單位標明 CO2 或 CO2e 且回答為可答並提供數值時比較口徑。此時漏標或無法識別計 0，拒答及解析失敗留空。家庭組的可答題未作答則計 0。`forced_final` 表示已要求最後一次作答，舊紀錄按 0 計。
-- 重新評分須使用原題目檔。若兩次提交不同，請保留本地 Git 歷史。發電組拒絕 `power/data/power_data.csv` 的變動，其餘評分輸入變動會在 `score-meta.json` 記為 `code_changed` 並列入 `changed_files`。相同提交或輸入一致時分別記為 `same_commit` 或 `matching_inputs`，清單為空。續跑仍須使用原提交、提示和模型設定。
+- 重新評分須使用原題目檔。若兩次提交不同，請保留本地 Git 歷史。發電組在 `power/data/power_data.csv` 或 `power/data/power_data_holdout.csv` 有變動時拒絕重評，其餘評分輸入變動會在 `score-meta.json` 記為 `code_changed` 並列入 `changed_files`。相同提交或輸入一致時分別記為 `same_commit` 或 `matching_inputs`，清單為空。續跑仍須使用原提交、提示和模型設定。
 - 兩套實驗均使用 HTTPS，TCP keep-alive 間隔 30 秒。`timeout_ms` 涵蓋等候回應標頭及讀完整個回應，沒有另設 300 秒限制。遇到重新導向會停止，不會跟隨網址。
 - **執行期間請關閉電腦睡眠。** Docker、模型進程、連線或帳戶故障會令整批停止，退出碼非零。`meta.json` 的當次 session 會標記為 `infrastructure`。修復環境後用原命令和原輸出目錄重跑。已完成紀錄及先前的工具回合檢查點會保留。若環境版本改變，請還原原映像及依賴或另用新目錄。
 - Connection errors, HTTP 429 and 5xx get up to five retries. HTTP 3xx and 401/402/403/404 stop the batch immediately. Each request timeout gets one retry. If still timed out, the job counts as an error. Three consecutive such jobs in completion order stop the session before writing the third. HTTP 400/413/422 and malformed replies remain individual errors. Python exceptions, container OOM (137), sandbox timeouts and solver timeouts go back to the model. Calls made after the last saved checkpoint can incur charges again.

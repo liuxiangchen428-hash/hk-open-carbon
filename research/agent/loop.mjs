@@ -16,7 +16,7 @@ export async function runLoop(options) {
   const { suite, condition, config = {}, resume, environment } = options;
   let job;
   try {
-    job = await suite?.openJob(condition, config, resume?.tool_calls ?? [], environment);
+    job = await suite?.openJob(condition, config, resume?.tool_calls ?? [], environment, options.question);
     return await execute(options, job);
   } catch (e) {
     if (e instanceof InfrastructureError) options.onInfrastructure?.(e);

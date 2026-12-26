@@ -49,11 +49,11 @@ function validTarget(t) {
 
 export const parseQuestions = raw => parseLines(raw, (q, invalid) => {
   const g = q.gold;
-  if (!text(q.type) || !/^[A-F]$/.test(q.type) || !fields(g) || !nullable(g.company, v => company.enum.includes(v)) ||
+  if (!text(q.type) || !/^[A-G]$/.test(q.type) || !fields(g) || !nullable(g.company, v => company.enum.includes(v)) ||
       typeof g.compare_abs !== 'boolean' ||
       !nullable(g.tolerance_rel, nonnegative) || !nullable(g.tolerance_abs, nonnegative) ||
       !array(g.runs, choices => array(choices, scenario) && choices.length > 0) ||
-      (q.type === 'A' && g.runs.length)) invalid();
+      (['A', 'G'].includes(q.type) && g.runs.length)) invalid();
   if (q.answerable) {
     if (!Number.isFinite(g.value) || !unit(g.unit) ||
         (g.tolerance_abs === null && (g.value === 0 || g.tolerance_rel === null))) invalid();

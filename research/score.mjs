@@ -140,7 +140,8 @@ export function verifyRevision(original, current, cwd = root, suite = 'household
   const changes = execFileSync('git', ['diff', '--name-only', '-z', '--no-renames', '--no-ext-diff',
     original, current, '--', ...scoringInputs], { cwd, encoding: 'utf8' });
   const files = changes.split('\0').filter(Boolean);
-  if (files.length && (suite !== 'power' || files.includes('power/data/power_data.csv'))) {
+  if (files.length && (suite !== 'power' || files.includes('power/data/power_data.csv') ||
+      files.includes('power/data/power_data_holdout.csv'))) {
     throw new Error('Experiment inputs changed. Score at the run commit.\n' + files.join('\n'));
   }
   return files;
