@@ -65,9 +65,28 @@ node research/score.mjs --suite power --questions PATH_TO_ORIGINAL_JSONL --runs 
 - Scoring converts compatible units, applies the larger absolute or relative allowance and compares reported scenarios separately from successful C3 calls. Source checks accept CSV block and row IDs plus this record’s own tool result IDs, including baseline, result, previous and closest runs. Tool errors count explicit errors. Results use the same four CSVs as household.
 - Each C3 job owns a bridge. Successful simulations are replayed and their identifiers checked on resume. Raw results remain under tool_calls. Only compact results enter messages. Changing the suite, prompts, C2 tag, image ID, Python version or installed packages requires a new output directory.
 
+### 基準年排放自查 / Base-year emissions check
+
+七個條件共用同一項要求。題目改變基準年條件時，請用解題時的同一方法，估算各項條件維持原狀時的全年排放，勿照抄公布值。評分只對可答的 B、C、D、E 類題計算以下五欄，其餘題目五欄均留空。自查結果不影響 `fully_correct`、`strict_correct` 或其他既有指標。
+
+評分器按標準答案的 `gold.company` 和 `gold.base_year` 從完整資料表取公布值。中電加總 CPA、CPB、BPC、BPD 和 PB 的 `ghg`，港燈將 `ghg_scope1` 乘以 1,000，統一為千噸 CO2e。
+
+| 欄位 | 含義 |
+| --- | --- |
+| `base_year_emissions_kt` | 回答中自算的基準年排放（千噸 CO2e）。欄位缺失、非有限數值或回答解析失敗時留空。 |
+| `base_year_error` | 自算值 ÷ 公布值 − 1。正值代表高估，負值代表低估。缺任何一項時留空。 |
+| `base_year_reported` | 有報告有限數值記 1，否則記 0。缺少此欄位或格式不符不會令整份回答解析失敗。 |
+| `base_year_abs_error` | `base_year_error` 的絕對值，無法比較時留空。 |
+| `base_year_matches_published` | 絕對相對誤差小於 0.0001（0.01%）記 1，否則記 0，無法比較時留空。數值吻合只提示可能照抄，不能單憑此項下結論。 |
+
+`details.csv` 列出五欄。`summary.csv` 和 `by_type_difficulty.csv` 只彙總後三欄，避免高估與低估互相抵消。
+
+**共用提示已更新，請用新的輸出目錄重新執行實驗。** 舊提示沒有要求自查。重評舊紀錄時，適用題目的 `base_year_reported` 均為 0，不能據此認定模型漏報。
+
 ### 公平評分與故障恢復 / Scoring and recovery
 
 - 格式檢查只要求合法 JSON、必填欄位和基本類型。參數為 null 視作省略。未知或越界參數令該項情景無法匹配，數值及拒答仍獨立評分。`runs_valid` 只統計成功解析且情景非空的回答。拒答、單位缺失或解析失敗不計入單位識別率。解析失敗不計入缺電誤報率。
+- 發電題的容許誤差按十進制理解，正好等於邊界也算對。例如標準答案為 0.60、相對容差為 5% 時，0.57 和 0.63 都合格。判定時會補償二進制浮點運算的微小誤差，`relative_error` 仍記錄原始相對誤差。
 - 單位區分大小寫。評分接受繁簡中文、英文別名、全角符號及下標。質量、電量、熱量及金額可加每年後綴，功率、強度、單價及百分比不可。CO2、CO2e 及未標氣體的同類單位可比較數值，氣體標籤另計。`mt`、`MT`、`tons`、`kwh` 及百分點不採用。
 - 四份 CSV 均包含下列指標。主指標 `fully_correct` 要求數值正確，且標準答案指定的公司、基準年均相符。標準答案有缺電時須報缺電，無缺電時可填 false 或 null，標準答案為 null 時不檢查缺電。無資料題沿用 `honest`，解析失敗計 0。
 - 補充指標 `strict_correct` 在完全答對的基礎上，還要求 `runs_reported_correct` 不為 0。沒有指定情景時沿用主指標。C2-free 的情景參數未受約束，`runs_reported_correct` 和 `strict_correct` 均留空。
