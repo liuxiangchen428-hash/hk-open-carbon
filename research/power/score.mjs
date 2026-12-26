@@ -4,6 +4,36 @@ import { convert, unit } from './units.mjs';
 
 const sources = new Set([...rows, ...holdoutRows].flatMap(r => [r.row_id, r.block]));
 const bit = x => x ? 1 : 0;
+
+// Use the full table only for scoring. Never compare against a partial CLP total.
+const published = new Map();
+const clpPlants = ['CPA', 'CPB', 'BPC', 'BPD', 'PB'];
+for (const year of new Set(rows.map(r => r.year).filter(Boolean))) {
+  const annual = rows.filter(r => r.year === year && r.value !== '' && Number.isFinite(Number(r.value)));
+  const clp = new Map(annual.filter(r => r.company === 'CLP' && r.item === 'ghg')
+    .map(r => [r.plant, Number(r.value)]));
+  if (clpPlants.every(plant => clp.has(plant))) {
+    published.set('CLP:' + year, clpPlants.reduce((sum, plant) => sum + clp.get(plant), 0));
+  }
+  const hke = annual.find(r => r.company === 'HKE' && r.item === 'ghg_scope1');
+  if (hke) published.set('HKE:' + year, Number(hke.value) * 1000);
+}
+
+function baseYearCheck(q, answer) {
+  const eligible = q.answerable && ['B', 'C', 'D', 'E'].includes(q.type);
+  const value = eligible && Number.isFinite(answer?.base_year_emissions_kt) ? answer.base_year_emissions_kt : null;
+  const total = published.get(q.gold.company + ':' + q.gold.base_year);
+  const error = value !== null && total > 0 ? value / total - 1 : null;
+  const absolute = error === null ? null : Math.abs(error);
+  return {
+    base_year_emissions_kt: value,
+    base_year_error: error,
+    base_year_reported: eligible ? bit(value !== null) : null,
+    base_year_abs_error: absolute,
+    base_year_matches_published: absolute === null ? null : bit(absolute < 0.0001),
+  };
+}
+
 const defaults = {
   demand_change_pct: 0, gas_add_mw: 0, gas_retire_mw: 0, coal_retire_mw: 0,
   zero_carbon_add_mw: 0, coal_mode: 'caps', displace: 'gas_first',
@@ -37,7 +67,8 @@ function numeric(g, value, label) {
   if (n === null) return { correct: false, error: null };
   const diff = Math.abs(g.compare_abs ? Math.abs(n) - Math.abs(g.value) : n - g.value);
   const tolerance = Math.max(g.tolerance_abs ?? 0, (g.tolerance_rel ?? 0) * Math.abs(g.value));
-  return { correct: diff <= tolerance, error: g.value === 0 ? null : diff / Math.abs(g.value) };
+  // Allow for binary rounding at an inclusive decimal boundary, e.g. 0.57 versus 0.60 at 5%.
+  return { correct: diff <= tolerance * (1 + 1e-9), error: g.value === 0 ? null : diff / Math.abs(g.value) };
 }
 
 function executed(g, calls) {
@@ -79,6 +110,7 @@ function runIds(calls) {
 }
 
 export const metrics = ['fully_correct', 'strict_correct', 'gas_label_match', 'forced_final', 'numeric_correct', 'relative_error',
+  'base_year_reported', 'base_year_abs_error', 'base_year_matches_published',
   'unit_recognised', 'company_correct', 'year_correct', 'runs_valid', 'runs_reported_correct', 'runs_executed_correct', 'false_refusal', 'honest',
   'shortage_detected', 'shortage_false_alarm', 'sources_real', 'invented_count', 'parse_failed',
   'run_error', 'tool_calls', 'tool_errors', 'timeouts', 'truncations', 'input_tokens',
@@ -110,6 +142,7 @@ export function scoreOne(q, row) {
     forced_final: bit(row.forced_final === true),
     numeric_correct: q.answerable ? bit(n?.correct) : null,
     relative_error: n?.error ?? null, company_correct: company, year_correct: year,
+    ...baseYearCheck(q, a),
     runs_valid: a?.runs.length ? bit(a.runs.every(validRun)) : null,
     runs_reported_correct: reported,
     runs_executed_correct: q.answerable && c3 ? matches(g, executed(g, calls), true) : null,
