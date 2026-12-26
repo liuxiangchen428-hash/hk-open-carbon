@@ -67,6 +67,30 @@ with open('/data/load_profiles.csv') as f:
   } finally { await job.close(); }
 });
 
+test('G jobs in both Python groups see only the holdout table in a mixed batch', options, async () => {
+  const question = { type: 'G' };
+  const groups = ['C2', 'C2-free'];
+  const env = await environment(groups, [question, { type: 'B' }]);
+  assert.notEqual(env['C2-holdout'].id, env.C2.id);
+  for (const group of groups) {
+    const job = await openJob(group, {}, [], env, question);
+    try {
+      const result = await job.call('run_python', { code: `
+import csv, os
+assert sorted(os.listdir('/data')) == ['load_profiles.csv', 'power_data.csv']
+with open('/data/power_data.csv') as f:
+    rows = list(csv.DictReader(f))
+assert len(rows) == 626
+for row in rows:
+    if row['year'] in ('2024', '2025'):
+        assert not row['item'].startswith(('ghg', 'sent_out', 'fuel_coal', 'fuel_gas', 'cost'))
+print('holdout')` });
+      assert.equal(result.error, null, result.stderr);
+      assert.equal(result.stdout.trim(), 'holdout');
+    } finally { await job.close(); }
+  }
+});
+
 const setup = `
 import pypsa, pandas as pd, logging
 logging.disable(logging.CRITICAL)

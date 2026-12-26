@@ -26,7 +26,7 @@ npm test
 
 macOS / Linux 使用 `python3 -m venv power/.venv`，將 `Scripts/python.exe` 換成 `bin/python`。在 `power/` 執行 pytest。測試輸出的 `POWER_ROW` 列出公司、年份、模式、公布及模擬排放、偏差百分比、各組電量和秒數。`CALIBRATION` 列出校準參數。
 
-On Linux and macOS use the venv interpreter in `bin/python`. Run pytest from `power/`. Each POWER_ROW reports the published and estimated kt CO2e, signed percent difference, output GWh and uncached seconds. Measure the local runtime here. Without the power dependencies, npm skips the solve integration test with a reason. The power CI jobs require it.
+On Linux and macOS use the venv interpreter in `bin/python`. Run pytest from `power/`. Each POWER_ROW reports the published and estimated kt CO2e, signed percent difference, output GWh and uncached seconds. The C3 holdout test in `npm test` requires the power virtual environment and solver.
 
 ## Node.js 呼叫 · Node.js calls
 
@@ -72,9 +72,15 @@ Direct JSONL requests are objects with `id`, `name` and `args`. Close stdin to s
 
 Reported fuel cost sums local generation in MWh times the corresponding fuel cost per MWh at fixed 2025 prices. It excludes purchases, investment, penalties, dispatch premiums and all other expenses. The model cannot simulate fuel price changes.
 
+`fuels` 按 `gas`、`coal`、`oil` 分列全年發電量（`gwh`）、排放量（`kt`）和燃料用量（`fuel_tj`，太焦）。逐台機組以發電量（GWh）乘 3.6 再除以效率，按燃料加總。 / For each fuel, `fuel_tj` sums annual generation in GWh × 3.6 divided by the efficiency of each generating unit. It measures fuel input in TJ.
+
 中電龍鼓灘 C、D 組按成本分配的發電量與公布值相差最多近五成（2024 年）。請採用燃氣合計，引用龍鼓灘時只報兩組總和。 / CLP's cost-based Black Point C/D split can differ from published figures by nearly half, as in 2024. Use `fuels.gas.gwh` for total gas generation, including any new gas units. For Black Point alone, report only `output_gwh.BPC + output_gwh.BPD`.
 
 ## 資料及口徑 · Data and interpretation
+
+網站、智能體及 A–F 類實驗均使用完整資料表。只有發電實驗 G 類真實對照題使用 `Data(dataset="holdout")`。刪節表移除 2024 和 2025 年的公布結果，保留負荷、裝機、可用率等輸入，另列五個 2025 年燃料平均價格。從倉庫根目錄執行 `python power/data/make_holdout.py` 可由原表重建 `power/data/power_data_holdout.csv`。
+
+Only type G research questions use the holdout table. The website, the agent and types A–F use the full table. Run `python power/data/make_holdout.py` from the repository root to regenerate the holdout CSV. Its hash replaces the original table's hash in the run ID.
 
 - 查詢以公司、電廠（預設 ALL）、年份或時期及項目為鍵。無年份的 IPCC 資料請省略年份和時期。項目說明由 CSV 直接產生。 / The schema glossary comes from the CSV. Missing years are never substituted. The first identical observation wins. Conflicting duplicates abort loading.
 - 中電基準年為 2021 至 2025，港燈為 2022 至 2025。只用 2022、2023 校準。 / Base years cover 2021–2025 for CLP and 2022–2025 for HKE. Only 2022 and 2023 calibrate intensities, efficiency and historical utilisation. Prices always use 2025. The reconstructed demand profiles use a 365-day calendar even in 2024.

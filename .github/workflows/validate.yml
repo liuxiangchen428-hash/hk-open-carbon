@@ -48,6 +48,12 @@ jobs:
       - run: npm ci
       - run: npm ci --prefix research
       - run: npm run validate
+      # The holdout integration test in npm test uses the real C3 bridge.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m venv power/.venv
+      - run: ./power/.venv/bin/python -m pip install -r power/requirements.txt
       - run: npm test
       - run: npm run build
       - run: npm run site

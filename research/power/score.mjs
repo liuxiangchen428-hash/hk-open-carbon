@@ -1,8 +1,8 @@
 import { validRun } from './answer.mjs';
-import { rows } from './corpus.mjs';
+import { holdoutRows, rows } from './corpus.mjs';
 import { convert, unit } from './units.mjs';
 
-const sources = new Set(rows.flatMap(r => [r.row_id, r.block]));
+const sources = new Set([...rows, ...holdoutRows].flatMap(r => [r.row_id, r.block]));
 const bit = x => x ? 1 : 0;
 const defaults = {
   demand_change_pct: 0, gas_add_mw: 0, gas_retire_mw: 0, coal_retire_mw: 0,

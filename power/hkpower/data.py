@@ -37,13 +37,17 @@ def index_rows(rows):
 
 
 class Data:
-    def __init__(self, root=ROOT):
-        self.hashes = {f: hashlib.sha256((root / f).read_bytes()).hexdigest() for f in FILES}
-        with (root / FILES[0]).open(encoding="utf-8-sig", newline="") as f:
+    def __init__(self, root=ROOT, dataset="full"):
+        if dataset not in ("full", "holdout"):
+            raise ValueError("dataset must be full or holdout")
+        self.dataset = dataset
+        files = FILES if dataset == "full" else ("power_data_holdout.csv", *FILES[1:])
+        self.hashes = {f: hashlib.sha256((root / f).read_bytes()).hexdigest() for f in files}
+        with (root / files[0]).open(encoding="utf-8-sig", newline="") as f:
             self.rows, self.pending = index_rows(csv.DictReader(f))
         self.items = {r["item"]: r["item_en"] for r in self.rows.values()}
         self.years = {}
-        with (root / FILES[1]).open(encoding="utf-8-sig", newline="") as f:
+        with (root / files[1]).open(encoding="utf-8-sig", newline="") as f:
             reader = csv.DictReader(f)
             self.loads = {k: [] for k in reader.fieldnames if k != "hour"}
             for hour, row in enumerate(reader):
@@ -60,7 +64,8 @@ class Data:
     def lookup(self, company, item, plant="ALL", year=None, period=None):
         if not all(isinstance(x, str) and x for x in (company, plant, item)):
             raise ValueError("company, plant and item must be strings")
-        if item not in self.items:
+        # Some valid schema items have no remaining observations in the holdout.
+        if self.dataset == "full" and item not in self.items:
             return dict(status="error", reason="Unknown item",
                         suggestions=difflib.get_close_matches(item, self.items, n=5, cutoff=0))
         if year is not None and (type(year) is not int or period is not None):

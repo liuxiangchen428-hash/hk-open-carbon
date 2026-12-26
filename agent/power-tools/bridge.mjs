@@ -8,12 +8,13 @@ export const python = join(cwd, '.venv', process.platform === 'win32' ? 'Scripts
 const error = reason => ({ status: 'error', reason });
 
 export function createBridge({ command = python, argv = ['-X', 'utf8', '-m', 'hkpower.server'],
-  timeoutMs = 240000, onDiagnostic = line => process.stderr.write(line) } = {}) {
+  timeoutMs = 240000, onDiagnostic = line => process.stderr.write(line), dataset = 'full' } = {}) {
   let child, failure, closed = false, serial = 0, tail = Promise.resolve();
   const pending = new Map();
 
   function launch() {
-    const proc = spawn(command, argv, { cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    const proc = spawn(command, argv, { cwd, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
+      env: { ...process.env, HKPOWER_DATASET: dataset } });
     child = proc;
     proc.stderr.setEncoding('utf8').on('data', onDiagnostic);
     function stop(reason) {

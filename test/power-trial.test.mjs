@@ -276,4 +276,6 @@ test('only power permits rescoring across prompt and code changes, never across 
   assert.throws(() => verifyRevision(original, prompt, dir), /inputs changed/);
   const data = commit('power/data/power_data.csv');
   assert.throws(() => verifyRevision(original, data, dir, 'power'), /power_data.csv/);
+  const holdout = commit('power/data/power_data_holdout.csv');
+  assert.throws(() => verifyRevision(data, holdout, dir, 'power'), /power_data_holdout\.csv/);
 });

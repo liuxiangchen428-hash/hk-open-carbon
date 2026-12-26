@@ -3,6 +3,7 @@ import json
 import os
 import sys
 
+from .data import Data
 from .tools import Tools
 
 
@@ -10,7 +11,7 @@ def main():
     output = os.fdopen(os.dup(1), "w", encoding="utf-8", newline="\n")
     os.dup2(2, 1)
     sys.stdin.reconfigure(encoding="utf-8")
-    tools = Tools()
+    tools = Tools(Data(dataset=os.environ.get("HKPOWER_DATASET", "full")))
     for line in sys.stdin:
         request_id = None
         try:

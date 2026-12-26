@@ -49,6 +49,8 @@ def factors(r):
 
 def prices(r, c):
     def price(company, fuel):
+        if r.data.dataset == "holdout":
+            return r(company, "fuel_price_" + fuel, a.PRICE_YEAR)
         suffix = "_cib" if company == "HKE" else ""
         return (r(company, "cost_" + fuel, a.PRICE_YEAR) * 1000 /
                 r(company, "fuel_" + fuel + suffix, a.PRICE_YEAR))
