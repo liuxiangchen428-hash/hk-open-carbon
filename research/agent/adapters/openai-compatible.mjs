@@ -3,8 +3,9 @@ import { transport, usage } from './http.mjs';
 function message(m) {
   if (m.role === 'tool') return { role: m.role, tool_call_id: m.tool_call_id, content: m.content };
   if (!m.tool_calls?.length) return m;
-  return { ...m, tool_calls: m.tool_calls.map(({ id, name, raw_arguments, args }) => ({
+  return { ...m, tool_calls: m.tool_calls.map(({ id, name, raw_arguments, args, extra_content }) => ({
     id, type: 'function', function: { name, arguments: raw_arguments ?? JSON.stringify(args) },
+    ...(extra_content != null && { extra_content }),
   })) };
 }
 
@@ -18,6 +19,7 @@ function parseStream(text) {
 
   const message = { content: '' };
   const calls = new Map();
+  let lastIndex, nextIndex = 0;
   let id, model, usage, finish, done = false;
   for (const line of text.split(/\r?\n/)) {
     if (!line.startsWith('data:')) continue;
@@ -43,11 +45,20 @@ function parseStream(text) {
       message.reasoning_content = (message.reasoning_content ?? '') + delta.reasoning_content;
     }
     for (const part of delta.tool_calls ?? []) {
-      const call = calls.get(part.index) ?? { function: { arguments: '' } };
+      let index = part.index;
+      if (index == null) {
+        // Without an index, only a different ID starts another call.
+        const last = calls.get(lastIndex);
+        index = last && (!part.id || part.id === last.id) ? lastIndex : nextIndex;
+      }
+      const call = calls.get(index) ?? { function: { arguments: '' } };
       if (!call.id && part.id) call.id = part.id;
       if (!call.function.name && part.function?.name) call.function.name = part.function.name;
       call.function.arguments += part.function?.arguments ?? '';
-      calls.set(part.index, call);
+      if (part.extra_content != null) call.extra_content = part.extra_content;
+      calls.set(index, call);
+      lastIndex = index;
+      nextIndex = Math.max(nextIndex, index + 1);
     }
   }
   if (!done || !finish) throw streamFailure('INCOMPLETE_STREAM');
@@ -70,17 +81,23 @@ const protocol = {
   },
   response(raw) {
     const m = raw.choices[0].message;
-    const tool_calls = (m.tool_calls ?? []).map(({ id, function: fn }) => {
+    const tool_calls = (m.tool_calls ?? []).map(({ id, function: fn, extra_content }) => {
       let args;
       try { args = JSON.parse(fn.arguments); } catch { args = null; }
-      return { id, name: fn.name, args, raw_arguments: fn.arguments };
+      return { id, name: fn.name, args, raw_arguments: fn.arguments, ...(extra_content != null && { extra_content }) };
     });
+    const u = raw.usage ?? {};
+    const tokens = usage(u.prompt_tokens, u.completion_tokens,
+      u.completion_tokens_details?.reasoning_tokens ?? u.reasoning_tokens,
+      u.prompt_tokens_details?.cached_tokens ?? u.prompt_cache_hit_tokens);
+    // Some providers include reasoning in the total but not in completion_tokens.
+    if (tokens && Number.isSafeInteger(u.total_tokens)) {
+      tokens.output_tokens = Math.max(tokens.output_tokens, u.total_tokens - tokens.input_tokens);
+    }
     return {
       message: { role: 'assistant', content: m.content ?? '', tool_calls,
         ...(m.reasoning_content != null && { reasoning_content: m.reasoning_content }) },
-      tool_calls, usage: usage(raw.usage?.prompt_tokens, raw.usage?.completion_tokens,
-        raw.usage?.completion_tokens_details?.reasoning_tokens ?? raw.usage?.reasoning_tokens,
-        raw.usage?.prompt_tokens_details?.cached_tokens ?? raw.usage?.prompt_cache_hit_tokens),
+      tool_calls, usage: tokens,
       finish_reason: raw.choices[0].finish_reason ?? null,
       model_returned: raw.model ?? null, raw_id: raw.id ?? null,
     };
